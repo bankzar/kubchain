@@ -1,0 +1,8 @@
+node_modules/
+.env
+.env.*
+.cache-sfx/
+contracts/build/
+*.log
+.DS_Store
+Thumbs.db

@@ -1,0 +1,299 @@
+/* Local copy of the persisted tokens used by this public-only build. */
+:root {
+  color-scheme: dark;
+  --color-primary:#7C3AED; --color-secondary:#A78BFA; --color-accent:#F43F5E;
+  --color-background:#0F0F23; --color-foreground:#E2E8F0; --color-card:#1E1C35;
+  --color-muted:#27273B; --color-border:#4C1D95;
+  --space-sm:8px; --space-md:16px; --space-lg:24px; --space-xl:32px;
+  --night:#090812; --gold:#F5C451; --bronze:#D4A017; --red:#DC2626;
+  --violet:#8B5CF6; --ink:#F8FAFC; --muted:#c1bfd4; --edge:#b8975e66;
+  --body:'Chakra Petch',Tahoma,sans-serif; --display:Chonburi,'Noto Serif Thai',serif;
+  --mono:'JetBrains Mono',monospace; --gap:clamp(16px,3.8vw,72px);
+  background:var(--night); color:var(--ink); font:500 16px/1.55 var(--body);
+}
+* { box-sizing:border-box }
+[hidden] { display:none!important }
+body { margin:0; min-height:100svh; display:flex; flex-direction:column; isolation:isolate }
+.arena,#effects { position:fixed; inset:0; width:100%; height:100%; pointer-events:none }
+.arena {
+  z-index:-2;
+  background:linear-gradient(90deg,#09081242,#09081233 42%,#090812df 85%),
+    linear-gradient(#090812d9,transparent 32%,#09081266 67%,var(--night)),
+    url('./assets/art/arena-shrine.png') center/cover,radial-gradient(ellipse at 30% 52%,#543563,var(--night) 64%);
+}
+#effects { z-index:4 }
+header,footer,.brand,.purse,button,a,label,.field,.buttons,.battleNav,.rule,.devices { display:flex; align-items:center }
+header,footer { padding:12px var(--gap); gap:var(--space-lg); background:#090812c9 }
+header { border-bottom:1px solid var(--edge); padding-top:max(12px,env(safe-area-inset-top)) }
+footer { color:var(--muted); font-size:13px; justify-content:center; text-align:center; padding-bottom:max(12px,env(safe-area-inset-bottom)) }
+.brand,.purse,.rule { color:var(--gold); gap:8px }
+.brand { font:700 18px var(--body); letter-spacing:.23em; margin-right:auto }
+.brand svg { width:38px; height:38px; stroke-width:1.4 }
+.purse b,code,#stats,.bar b,kbd { font:500 13px var(--mono) }
+.purse b { color:var(--ink); font-size:16px }
+i { display:inline-flex; flex:none }
+svg { display:block; width:100% }
+i svg { width:24px; height:24px; flex:none }
+button,a,input { border-radius:8px; min-height:44px; min-width:44px; color:inherit; font:600 16px var(--body); transition:background-color .2s,border-color .2s,box-shadow .2s,transform .2s,color .2s }
+button,a { justify-content:center; gap:8px; border:1px solid var(--edge); cursor:pointer; padding:8px 16px; background:#141424dc; text-decoration:none }
+button:disabled { cursor:default; color:#c5c3d4; background:#282535; border-color:#454054 }
+button:active:enabled,a:active { transform:translateY(1px) }
+@media(hover:hover) {
+  button:enabled:hover,a:hover { transform:translateY(-2px); border-color:var(--gold); box-shadow:0 3px 18px #ffc54222 }
+}
+:focus-visible { outline:3px solid #e0caff; outline-offset:3px }
+.primary { background:linear-gradient(110deg,#dca338,#ffe39a 46%,#efb636); color:#221306; border-color:#ffdf9c; box-shadow:0 4px 24px #dc9a2829,inset 0 0 0 3px #8e4e2d42; font-size:20px; min-height:54px }
+.primary:hover:enabled { box-shadow:0 4px 24px #ffc54266 }
+#openShrine,#download,#scan,#muteBtn { color:var(--gold) }
+#muteBtn[aria-pressed=true] { color:var(--muted); border-color:#585469 }
+main { flex:1; display:grid; align-items:center; padding:var(--space-lg) var(--gap); width:100%; max-width:1660px; margin:auto; grid-template-columns:minmax(0,1fr) }
+#intro { display:grid; grid-template-columns:1fr minmax(490px,42%); align-items:center; gap:3vw; max-width:1440px; width:100%; margin:auto }
+.hero,.target,.preview,.panel,.field,.bar { position:relative }
+.hero { height:clamp(570px,76svh,850px); text-align:center; display:grid; place-items:center; isolation:isolate }
+.halo { position:absolute; width:min(100%,68svh); top:2%; color:var(--gold); opacity:.76; mask-image:radial-gradient(ellipse 35% 53%,transparent 55%,#000 100%); filter:drop-shadow(0 0 8px #ffac2e); animation:orbit 100s linear infinite }
+.demon { position:absolute; inset:0 0 9%; display:grid; place-items:center; background:url('./assets/art/boss-thao-ngao-laeng.png') center top/contain no-repeat; mix-blend-mode:screen; mask-image:radial-gradient(ellipse closest-side,#000 65%,transparent 100%); mask-size:110% 125%; mask-position:center 44% }
+.demon.keyed { background:none; mask-image:none; mix-blend-mode:normal; filter:drop-shadow(0 6px 14px #080611) }
+.demon canvas { width:100%; height:100%; object-fit:contain; position:absolute; inset:0 }
+.hero .demon canvas { mask-image:linear-gradient(#000 55%,transparent 92%) }
+.demon svg { width:55%; color:var(--gold) }
+.wordmark { position:absolute; isolation:isolate; bottom:1%; width:100%; text-shadow:0 2px 8px #000 }
+.wordmark:before { content:''; position:absolute; inset:-34% -6% -12%; background:radial-gradient(ellipse,#090812 11%,#090812cd 43%,transparent 71%); z-index:-1 }
+h1,h2,h3,p { margin:0 }
+h1,h2 { font:400 clamp(24px,2vw,34px)/1.5 var(--display) }
+h1 { font-size:clamp(70px,7.7vw,128px); line-height:1.32; background:linear-gradient(#ffe4a2 22%,#fff4ca 42%,#dd9630 76%,#ffe3a0 85%); color:transparent; background-clip:text; text-shadow:none; filter:drop-shadow(0 3px 1px #5c2814) drop-shadow(0 0 20px #100810) }
+.rule { justify-content:center; letter-spacing:.48em; font-weight:700; padding-left:.48em; gap:16px }
+.rule:before,.rule:after { content:''; width:15%; height:1px; background:linear-gradient(90deg,transparent,var(--gold)) }
+.rule:after { transform:scaleX(-1) }
+.wordmark p { margin-top:12px; color:#ffedcb; font:600 clamp(16px,1.4vw,22px) 'Noto Serif Thai',serif }
+.panel { background:linear-gradient(145deg,#1e1c35ed,#0e0d1af7 65%),var(--night); border:1px solid var(--edge); border-radius:12px; box-shadow:0 24px 72px #02010799,inset 0 1px #ffffff10; padding:var(--space-md); color:var(--ink) }
+.framed { padding:clamp(24px,2.6vw,42px) }
+.corner { position:absolute; width:38px; color:var(--gold); pointer-events:none }
+.corner:nth-last-child(4) { top:7px; left:7px }
+.corner:nth-last-child(3) { top:7px; right:7px; transform:scaleX(-1) }
+.corner:nth-last-child(2) { bottom:7px; left:7px; transform:scaleY(-1) }
+.corner:last-child { bottom:7px; right:7px; transform:scale(-1) }
+h2,h3 { color:#ffdf95 }
+h3 { font-size:18px; font-weight:600 }
+#setup { display:grid; gap:12px }
+#paths,#spirits,#guide,#relics,#stats,#spells { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:var(--space-sm) }
+#paths button,#spirits button,#guide button,#spells button { position:relative; display:flex; flex-direction:column; gap:3px; align-items:center; padding:12px 2px; border-color:#585469; background:linear-gradient(#ffffff08,transparent),#101020; line-height:1.5 }
+#paths button { font-size:19px }
+#paths svg,#spirits svg,#guide svg { width:44px; height:44px; color:var(--tone); filter:drop-shadow(0 0 9px color-mix(in srgb,var(--tone) 55%,transparent)) }
+#spirits { grid-template-columns:repeat(5,minmax(0,1fr)) }
+#spirits button { font-size:14px; padding:10px 0 }
+#spirits svg,#guide svg { width:35px; height:35px }
+#setup button[aria-pressed=true],.devices button[aria-pressed=true],#channel[aria-pressed=true] {
+  border-color:var(--tone,var(--gold)); background:linear-gradient(155deg,color-mix(in srgb,var(--tone,var(--gold)) 19%,#101020),#141120); box-shadow:inset 0 0 16px #ffffff0d
+}
+#setup .selected { display:none; position:absolute; top:4px; right:4px; background:var(--tone); border-radius:50%; padding:1px }
+#setup .selected svg { width:15px; height:15px; stroke-width:5; color:var(--night) }
+#setup [aria-pressed=true] .selected { display:block }
+small,#description,#buff,#speech,#progress,#feedback,#record { font-size:14px; color:var(--muted); font-weight:500 }
+#paths small { font-size:13px }
+#paths button { min-width:0 }
+#spirits button { min-width:0; overflow-wrap:anywhere }
+#intro:focus,#battle:focus,#result:focus { outline:none }
+#buff,#description { min-height:22px; overflow-wrap:anywhere }
+#buff { color:#dcc9ff }
+#description,#buff { padding-bottom:12px; border-bottom:1px solid #ffffff1f }
+label { justify-content:space-between; flex-wrap:wrap; gap:4px }
+.field i { position:absolute; left:14px; color:var(--muted) }
+input { width:100%; background:#090812; border:1px solid #635c79; padding:10px 10px 10px 50px; font-family:var(--mono) }
+input:user-invalid { border-color:var(--color-accent) }
+.notice { text-align:center; font-size:13px }
+@keyframes orbit { to { transform:rotate(360deg) } }
+@keyframes rise { from { opacity:0; transform:translateY(8px) } }
+section,dialog[open] { animation:rise .25s ease-out }
+@media(max-height:820px) and (min-width:901px) {
+  #setup { gap:8px; padding:20px 28px }
+  #description,#buff { padding-bottom:6px }
+  #paths button,#spirits button { padding:6px 0 }
+  main { padding-block:14px }
+  .hero { height:clamp(540px,74svh,650px) }
+}
+
+body:has(#battle:not([hidden])) .arena { background:linear-gradient(#090812d9,transparent 42%,#09081277 68%,var(--night)),url('./assets/art/arena-shrine.png') center/cover,#161329 }
+.start-actions { display:grid; grid-template-columns:1.25fr 1fr; gap:var(--space-sm) }
+#practiceStart { min-height:54px; border-color:var(--gold); color:#ffdf95; background:linear-gradient(150deg,#251d3a,#121022) }
+.nav-group { display:flex; align-items:center; gap:var(--space-sm); flex-wrap:wrap }
+.practiceHUD { width:min(820px,100%); margin:0 auto 8px; display:grid; gap:10px; padding:14px 18px; border-color:color-mix(in srgb,var(--gold) 55%,var(--edge)) }
+.practice-head { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap }
+.practice-head h2 { font-size:22px; line-height:1.3 }
+.practice-badge { display:inline-block; margin-top:2px; font-size:13px; color:#d7f5dc; background:#143628; border:1px solid #3fb8a677; padding:2px 10px; border-radius:999px }
+.drill-actions { display:flex; gap:8px; flex-wrap:wrap }
+.drill-actions button { min-height:44px; padding:6px 12px; font-size:14px }
+.drill-card { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; padding:10px 12px; border-radius:8px; background:#090812d9; border:1px solid #ffffff1c }
+#drillName { color:var(--gold); display:block; font-size:16px }
+#drillRecipe { font-size:14px; color:var(--muted); margin-top:2px }
+#drillChant { font:600 14px var(--mono); color:#e7d8ff; overflow-wrap:anywhere }
+#telemetry { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px }
+#telemetry span { padding:8px 10px; border-radius:6px; background:#090812e0; border:1px solid #ffffff24; font:500 12px var(--mono); text-align:center; color:var(--ink); overflow-wrap:anywhere }
+#telemetry span.ok { border-color:#3fb8a6; color:#9df7e8; background:#0f2e2b }
+#practiceSpirits { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:6px }
+#practiceSpirits button { min-height:44px; min-width:0; overflow-wrap:anywhere; padding:6px 8px; font-size:13px; border-color:#585469; background:#101020 }
+#practiceSpirits button[aria-pressed=true] { border-color:var(--tone,var(--gold)); background:linear-gradient(155deg,color-mix(in srgb,var(--tone,var(--gold)) 22%,#101020),#141120); color:#fff }
+.bossHUD { text-align:center; width:min(580px,100%); margin:auto; text-shadow:0 2px 6px #000 }
+.bar { border:1px solid #b8975e99; background:#090812; height:22px; border-radius:4px; overflow:hidden; margin:6px 0 }
+.bar span { display:block; height:100%; transform-origin:left; transition:transform .2s; background:linear-gradient(#cb2e55,#761529) }
+.bar b { position:absolute; inset:0; display:grid; place-items:center; text-shadow:0 1px 3px #000,0 0 3px #000 }
+#mpBar { background:linear-gradient(var(--color-primary),var(--color-border)) }
+#hpBar { background:linear-gradient(#147769,#134c50) }
+#taunt,#warning,#action { background:#090812df; border-radius:6px; padding:4px 12px; overflow-wrap:anywhere }
+#warning { position:absolute; z-index:2; left:50%; transform:translateX(-50%); width:max-content; max-width:96%; display:block; background:#6b1326; color:white; border:1px solid var(--color-accent); margin:4px auto }
+#warning:empty,#taunt:empty,#toast:empty { display:none }
+.fieldBattle { display:grid; grid-template-columns:240px 1fr 240px; gap:12px; align-items:center; margin-block:8px }
+.target { height:clamp(390px,50svh,750px); display:grid; place-items:center; isolation:isolate }
+.target .demon { inset:0; filter:drop-shadow(0 8px 22px #cc4a23); mask-size:116% 127%; mask-position:center }
+#hit { font:400 clamp(36px,4vw,72px) var(--display); color:#fff1b5; text-shadow:0 0 8px #890d19,0 2px 3px #000; z-index:1 }
+.preview { height:132px; background:radial-gradient(ellipse,#3d2a59,#090812); overflow:hidden; border-radius:8px; isolation:isolate }
+video,#tiger,#aura { width:100%; height:100%; position:absolute; object-fit:cover; inset:0 }
+video { transform:scaleX(-1) }
+#aura { display:grid; place-content:center; mix-blend-mode:screen; opacity:.86; filter:drop-shadow(0 0 5px var(--tone)) }
+#aura svg { width:150px; animation:orbit 35s linear infinite }
+#tiger { mix-blend-mode:screen; opacity:.68; object-fit:contain }
+.devices,.buttons,.battleNav { gap:8px; margin-top:10px }
+.devices button,#channel { flex:1; padding:6px; width:100%; font-size:14px }
+meter { width:100%; display:block; margin-block:4px; accent-color:var(--gold) }
+#speech,#progress,#chant,#shadow,#gear { text-align:center; display:block; overflow-wrap:anywhere }
+#guide button { border:none; font-size:13px; background:transparent; padding:5px 0 }
+#guide .lit { color:var(--gold); background:#473825 }
+#channel { margin:6px 0; color:var(--gold) }
+#sigil { max-width:160px; margin:auto; filter:drop-shadow(0 0 4px #ffaf2a) }
+#gear,#earned { text-align:center; font-size:14px; color:var(--gold); margin:6px 0 }
+#stats { grid-template-columns:1fr 1fr; color:var(--color-foreground); font-size:12px }
+#stats span { border:1px solid #ffffff24; text-align:center; padding:5px 0; border-radius:4px }
+#shadow { color:#ffc1ca }
+.battleNav { justify-content:space-between; margin-bottom:8px }
+#spells { grid-template-columns:repeat(8,minmax(0,1fr)) }
+#spells button { padding:8px; border-top:2px solid var(--tone); text-align:center; font-size:15px }
+#spells small { font-size:13px }
+#spells kbd { color:var(--gold) }
+#spells button:enabled:hover,#paths button:enabled:hover,#spirits button:enabled:hover { border-color:var(--tone) }
+dialog { width:min(1120px,94vw); max-height:90svh; padding:var(--space-lg)!important; text-align:center }
+dialog::backdrop { background:#030208d9; backdrop-filter:blur(5px) }
+body:has(dialog[open]) { overflow:hidden }
+#close { position:absolute; top:12px; right:12px; padding:6px }
+#shrineTitle { padding:0 36px }
+#shrine .purse { justify-content:center; margin:12px auto }
+#relics { grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px }
+article { display:flex; flex-direction:column; gap:8px; padding:12px; background:var(--color-background); border:1px solid var(--edge); border-radius:12px }
+article .art { display:grid; place-items:center; aspect-ratio:1; color:var(--gold) }
+.art img,.art i { grid-area:1/1; width:100%; border-radius:8px }
+.art i { justify-content:center }
+.art svg { width:60%; height:auto }
+article button { margin-top:auto; font-size:16px }
+.badges { display:flex; gap:4px; justify-content:center; flex-wrap:wrap }
+.badges span { padding:4px 8px; border-radius:4px; background:#31204c; font:500 12px var(--mono); color:#ebdfff; overflow-wrap:anywhere }
+#feedback { margin-top:12px; overflow-wrap:anywhere }
+#result { width:min(100%,970px); margin:auto; display:grid; grid-template-columns:40% minmax(0,1fr); gap:var(--space-xl); align-items:center; text-align:center }
+#result h2,#reward { margin-block:12px; color:var(--gold) }
+#seal { filter:drop-shadow(0 0 8px #e7b53699) }
+#receipt { display:grid; grid-template-columns:124px minmax(0,1fr); align-items:center; gap:12px; margin:16px 0 }
+code { display:block; overflow-wrap:anywhere; margin-bottom:6px }
+.buttons { flex-wrap:wrap; justify-content:center }
+.buttons>* { min-height:52px; font-size:16px }
+#toast { position:fixed; z-index:6; left:50%; bottom:20px; transform:translateX(-50%); width:max-content; max-width:92vw; padding:12px 18px; border-radius:8px; background:var(--color-card); border:1px solid var(--gold); pointer-events:none }
+@media(max-width:1100px) {
+  #spells button { font-size:13px; padding:6px 2px }
+  #spells small { font-size:12px }
+  #relics { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .fieldBattle { grid-template-columns:215px 1fr 215px }
+}
+@media(max-width:900px) {
+  #intro { display:block; max-width:610px }
+  .hero { height:365px; margin-bottom:24px }
+  .halo { width:310px }
+  .wordmark { bottom:0 }
+  .wordmark p { margin-top:4px }
+  h1 { font-size:66px }
+  .arena { background:linear-gradient(#09081244,#09081266 40%,#090812ed),url('./assets/art/arena-shrine.png') center/cover,var(--night) }
+  #result { grid-template-columns:minmax(0,1fr); gap:12px }
+  #seal { width:min(280px,74%); margin:auto }
+}
+@media(max-width:740px) {
+  header { gap:10px; font-size:14px }
+  .brand { font-size:14px; letter-spacing:.13em }
+  .brand svg { width:26px; height:26px }
+  #openShrine,#muteBtn { padding:6px 10px; font-size:14px }
+  .fieldBattle { grid-template-columns:1fr 1fr; align-items:stretch; gap:8px }
+  .target { grid-column:1/-1; grid-row:1; height:210px }
+  .fieldBattle .panel { padding:8px; min-width:0 }
+  .preview { height:90px }
+  #aura svg { width:104px }
+  #sigil { width:110px }
+  #stats { gap:4px }
+  #stats span { overflow-wrap:anywhere }
+  .devices button { flex-direction:column; gap:2px; padding:4px }
+  #spells { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  #action,#speech,#chant,#progress { font-size:13px }
+  #exit { flex:none }
+  #setup { gap:10px }
+  .purse { gap:4px }
+}
+@media(max-width:540px) {
+  .hero { height:300px; margin-bottom:16px }
+  .halo { width:250px }
+  h1 { font-size:54px }
+  main { padding:12px }
+  header { padding-inline:12px }
+  header .purse i,#openShrine i,#muteBtn span { display:none }
+  .brand { letter-spacing:.07em; gap:4px }
+  .framed,dialog.panel { padding:24px 14px!important }
+  .corner { width:24px }
+  #setup h2 { text-align:center }
+  #spirits,#paths { gap:5px }
+  #paths button { font-size:16px }
+  #paths small,#spirits button,label small,.notice { font-size:12px }
+  #spirits svg { width:30px; height:30px }
+  #spirits .selected { top:1px; right:1px }
+  #relics { grid-template-columns:1fr }
+  article .art { width:60%; margin:auto }
+  #receipt { grid-template-columns:1fr }
+  #qr { width:150px; margin:auto }
+  #shrineTitle { font-size:20px }
+  #stats { grid-template-columns:1fr }
+  .wordmark:before { inset-inline:0 }
+}
+@media(max-width:365px) {
+  .brand { font-size:12px }
+  header { gap:6px }
+  #openShrine,#muteBtn { padding:6px }
+  #spirits { grid-template-columns:repeat(3,minmax(0,1fr)) }
+}
+@media(prefers-reduced-motion:reduce) {
+  *,*::before,*::after { animation:none!important; transition:none!important; scroll-behavior:auto!important }
+}
+
+@media(min-width:741px) and (max-height:820px) {
+  body:has(#battle:not([hidden])) main { padding-block:6px }
+  .target { height:360px }
+  .fieldBattle .panel { padding:10px }
+  .preview { height:94px }
+  #sigil { max-width:135px }
+  .bossHUD h2 { font-size:22px }
+  #spells button { padding:5px 2px }
+}
+@media(max-width:940px) {
+  #spells { grid-template-columns:repeat(4,minmax(0,1fr)) }
+}
+@media(max-width:740px) {
+  #battle { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px }
+  .fieldBattle { display:contents }
+  .bossHUD,.practiceHUD,.battleNav,#spells,.target { grid-column:1/-1 }
+  .bossHUD,.practiceHUD { grid-row:1 }
+  .start-actions { grid-template-columns:1fr }
+  #telemetry { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  #practiceSpirits { grid-template-columns:repeat(3,minmax(0,1fr)) }
+  .target { grid-row:2; height:clamp(150px,24svh,265px) }
+  .battleNav { grid-row:3; margin:0 }
+  #spells { grid-row:4; gap:6px }
+  .senses,.player { grid-row:5 }
+  #spells kbd { font-size:12px }
+  #spells button { min-width:0; overflow-wrap:anywhere }
+  #spells small { line-height:1.4 }
+  #warning { position:fixed; top:8px; z-index:5; font-size:14px }
+  #stats { grid-template-columns:repeat(2,minmax(0,1fr)) }
+}
+@media(max-width:359px) {
+  #spells { grid-template-columns:repeat(2,minmax(0,1fr)) }
+}

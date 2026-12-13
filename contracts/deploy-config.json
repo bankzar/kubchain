@@ -1,0 +1,41 @@
+{
+  "project": "SAIYAVET",
+  "contractName": "SaiyavetRelics",
+  "source": "contracts/SaiyavetRelics.sol",
+  "artifact": "contracts/build/SaiyavetRelics.json",
+  "solcVersion": "0.8.28",
+  "defaultNetwork": "testnet",
+  "defaultPlayerWallet": "0xF9aeDa8DD4E7ff4F1Ef1312920050DC2f50Ee387",
+  "compliance": {
+    "kubPriceWei": "0",
+    "payableFunctions": false,
+    "tokenSale": false,
+    "randomRewards": false,
+    "soulbound": true,
+    "gasSponsoredRelayer": true
+  },
+  "networks": {
+    "testnet": {
+      "name": "KUB Testnet",
+      "rpcUrl": "https://rpc-testnet.bitkubchain.io",
+      "chainId": 25925,
+      "explorerUrl": "https://testnet.kubscan.com",
+      "currency": "tKUB",
+      "gasPriceGwei": null,
+      "contractAddress": null,
+      "deployedAt": null,
+      "deployTxHash": null
+    },
+    "local": {
+      "name": "Local EVM (Anvil / Hardhat)",
+      "rpcUrl": "http://127.0.0.1:8545",
+      "chainId": 31337,
+      "explorerUrl": null,
+      "currency": "ETH",
+      "gasPriceGwei": null,
+      "contractAddress": null,
+      "deployedAt": null,
+      "deployTxHash": null
+    }
+  }
+}

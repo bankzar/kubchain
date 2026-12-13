@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#090812">
+  <title>ไสยเวทย์ • SAIYAVET</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=Chonburi&family=JetBrains+Mono:wght@500;700&family=Noto+Serif+Thai:wght@600;700&display=swap">
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <div class="arena"></div>
+  <canvas id="effects" aria-hidden="true"></canvas>
+  <header>
+    <div class="brand"><i data-icon="compass"></i> SAIYAVET</div>
+    <div class="purse"><i data-icon="hybrid"></i>ตบะ <b class="taba">0</b></div>
+    <button type="button" id="muteBtn" aria-pressed="false" aria-label="เปิดหรือปิดเสียง"><i data-icon="soundOn"></i><span>เสียง</span></button>
+    <button id="openShrine"><i data-icon="shrine"></i>หอปลุกเสก</button>
+  </header>
+  <main>
+    <section id="intro">
+      <div class="hero">
+        <div class="halo" aria-hidden="true"></div>
+        <div class="demon"></div>
+        <div class="wordmark">
+          <h1>ไสยเวทย์</h1>
+          <div class="rule">SAIYAVET</div>
+          <p>ผสานมุทรา ร่ายคาถา ผนึกท้าวเงาแล้ง</p>
+        </div>
+      </div>
+      <form id="setup" class="panel framed">
+        <h2>เลือกสายวิชา</h2>
+        <div id="paths" role="group" aria-label="สายวิชา"></div>
+        <p id="description"></p>
+        <h3>เลือกจิตอัญเชิญ</h3>
+        <div id="spirits" role="group" aria-label="จิตอัญเชิญ"></div>
+        <div id="buff" aria-live="polite"></div>
+        <label for="wallet">KUB Wallet <small>เว้นว่างเพื่อเล่นแบบผู้เยี่ยมชม</small></label>
+        <div class="field"><i data-icon="wallet"></i><input id="wallet" placeholder="0x…" autocomplete="off" spellcheck="false" pattern="0x[a-fA-F0-9]{40}" title="0x ตามด้วยเลขฐานสิบหก 40 ตัว"></div>
+        <div class="start-actions">
+          <button type="submit" class="primary" id="start" disabled>เข้าสู่สังเวียน <i data-icon="arrow"></i></button>
+          <button type="button" id="practiceStart"><i data-icon="compass"></i>ลานฝึกอาคม (โหมดซ้อม)</button>
+        </div>
+        <small class="notice">โลกสมมุติ แรงบันดาลใจจากคติชนไทย ไม่ใช่พิธีกรรมจริง</small>
+        <noscript>โปรดเปิด JavaScript เพื่อเล่น</noscript>
+      </form>
+    </section>
+    <section id="battle" hidden>
+      <div class="bossHUD" id="bossHUD">
+        <h2>ท้าวเงาแล้ง</h2>
+        <div class="bar"><span id="bossBar"></span><b id="bossHP"></b></div>
+        <div id="taunt"></div>
+        <strong id="warning" role="alert"></strong>
+      </div>
+      <div id="practiceHUD" class="panel practiceHUD" hidden>
+        <div class="practice-head">
+          <div>
+            <h2>ลานฝึกอาคม · โหมดซ้อมอิสระ</h2>
+            <small class="practice-badge">ไม่เสีย HP / MP · บอสไม่โจมตี · ไม่บันทึกขึ้นเชน</small>
+          </div>
+          <div class="drill-actions">
+            <button type="button" id="clearDrill">ฝึกอิสระ</button>
+            <button type="button" id="resetSeals">ล้างลำดับท่า</button>
+          </div>
+        </div>
+        <div id="drillCard" class="drill-card">
+          <div>
+            <strong id="drillName">โหมดฝึกอิสระ · เลือกท่าด้านล่างเพื่อปักหมุดฝึก</strong>
+            <div id="drillRecipe">ประสานมุทราหรือพูดคำร่ายใดก็ได้ เพื่อทดสอบเอฟเฟกต์และเกณฑ์ความเหมือน</div>
+          </div>
+          <div id="drillChant"></div>
+        </div>
+        <div id="telemetry" aria-live="polite">
+          <span id="telHands">มือ 0/2</span>
+          <span id="telMudra">มุทรา — · เกณฑ์ 35%</span>
+          <span id="telVoice">เสียง — · เกณฑ์ 80%</span>
+          <span id="telCount">ร่าย 0 · อาคมสมบูรณ์ 0</span>
+        </div>
+        <div id="practiceSpirits" role="group" aria-label="ทดลองจิตอัญเชิญ"></div>
+      </div>
+      <div class="fieldBattle">
+        <aside class="panel senses">
+          <div class="preview">
+            <video id="camera" autoplay muted playsinline></video>
+            <div id="aura"></div>
+            <img id="tiger" src="./assets/art/spirit-suea-saming.png" alt="" hidden>
+          </div>
+          <div class="devices">
+            <button id="camBtn" aria-pressed="false"><i data-icon="camera"></i>กล้อง</button>
+            <button id="micBtn" aria-pressed="false"><i data-icon="mic"></i>ไมค์</button>
+          </div>
+          <meter id="level" min="0" max="1" value="0" aria-label="ระดับเสียง"></meter>
+          <div id="speech" aria-live="polite">เปิดไมค์เพื่อร่ายคาถา</div>
+          <div id="guide"></div>
+          <div id="progress"></div>
+          <button id="channel"></button>
+          <small id="chant"></small>
+        </aside>
+        <div class="target">
+          <div class="demon"></div>
+          <output id="hit"></output>
+        </div>
+        <aside class="panel player">
+          <h3 id="school"></h3>
+          <div class="bar"><span id="hpBar"></span><b id="hp"></b></div>
+          <div class="bar"><span id="mpBar"></span><b id="mp"></b></div>
+          <div id="sigil" aria-hidden="true"></div>
+          <div id="shadow"></div>
+          <div id="earned"></div>
+          <div id="gear"></div>
+          <div id="stats"></div>
+        </aside>
+      </div>
+      <div class="battleNav">
+        <div class="nav-group">
+          <button type="button" id="exit">ถอนตัว</button>
+          <button type="button" id="switchMode">ไปลานฝึกซ้อม</button>
+        </div>
+        <span id="action" role="status">กดคาถาหรือใช้ปุ่มตัวเลขเพื่อร่าย</span>
+      </div>
+      <div id="spells"></div>
+    </section>
+    <section id="result" class="framed panel" hidden>
+      <div id="seal"></div>
+      <div>
+        <div class="rule" id="outcome"></div>
+        <h2 id="title"></h2>
+        <p id="lore"></p>
+        <p id="reward"></p>
+        <div id="record" role="status"></div>
+        <div id="receipt" hidden>
+          <div id="qr"></div>
+          <div><span id="network">KUB Testnet</span> <code id="hash"></code><a id="scan" target="_blank" rel="noopener noreferrer"><span id="linkLabel">ดูใน KUBScan</span> <i data-icon="arrow"></i></a></div>
+        </div>
+        <div class="buttons">
+          <a id="download" download="saiyavet.svg">บันทึกยันต์ SVG</a>
+          <button class="primary" id="again">เลือกสายใหม่</button>
+        </div>
+      </div>
+    </section>
+  </main>
+  <footer>โลกสมมุติ แรงบันดาลใจจากคติชนไทย ไม่ใช่พิธีกรรมจริง</footer>
+  <dialog id="shrine" class="panel" aria-labelledby="shrineTitle">
+    <button id="close" aria-label="ปิด"><i data-icon="close"></i></button>
+    <h2 id="shrineTitle">หอปลุกเสกของขลัง NFT — 0 KUB</h2>
+    <p>ปลุกเสกฟรีด้วยแต้มตบะ · 0 KUB · Gas Sponsored · Soulbound Equipment</p>
+    <div class="purse"><i data-icon="hybrid"></i>แต้มตบะ <b class="taba">0</b></div>
+    <div id="relics"></div>
+    <div id="feedback" role="status"></div>
+  </dialog>
+  <div id="toast" role="status"></div>
+</body>
+</html>
