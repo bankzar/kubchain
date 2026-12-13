@@ -45,7 +45,7 @@ export class Microphone {
   constructor({ onMeter = () => {}, onStatus = () => {}, onEnded = () => {}, onCalibration = () => {} } = {}) {
     Object.assign(this, { onMeter, onStatus, onEnded, onCalibration });
     this.generation = 0;
-    this.options = { deviceId: '', enabled: true, thresholdDb: -42, gain: 1 };
+    this.options = { deviceId: '', enabled: true, thresholdDb: -50, gain: 1.4 };
     this.meter = null;
   }
 
@@ -74,7 +74,7 @@ export class Microphone {
           channelCount: { ideal: 1 },
           noiseSuppression: this.options.enabled,
           echoCancellation: true,
-          autoGainControl: false,
+          autoGainControl: !this.options.enabled,
         },
       });
       if (ticket !== this.generation) { input.getTracks().forEach((t) => t.stop()); return null; }
@@ -146,7 +146,7 @@ export class Microphone {
   configure(options = {}) {
     Object.assign(this.options, options);
     this.options.gain = Math.max(0.25, Math.min(3, Number(this.options.gain) || 1));
-    this.options.thresholdDb = Math.max(-65, Math.min(-15, Number(this.options.thresholdDb) || -42));
+    this.options.thresholdDb = Math.max(-65, Math.min(-15, Number(this.options.thresholdDb) || -50));
     if (this.gainNode) this.gainNode.gain.setTargetAtTime(this.options.gain, this.context.currentTime, 0.025);
     this.gate?.port.postMessage({ type: 'configure', options: this.options });
   }

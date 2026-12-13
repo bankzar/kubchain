@@ -9,7 +9,7 @@ import {
   computePlayerStats, SaiyavetBattle,
 } from '../public/game/engine/relics-and-combat.js';
 import {
-  normalizeSpeech, buildSpeechIndex, detectSpeech, matchSpeech,
+  normalizeSpeech, buildSpeechIndex, detectSpeech, matchSpeech, bestSpeechCandidate,
 } from '../public/game/engine/speech-matcher.js';
 import { classifyMudra } from '../public/game/engine/mudra-detector.js';
 import { MicGate } from '../public/game/engine/mic-gate.js';
@@ -417,7 +417,7 @@ test('updateThresholds clamps and feeds the speech matcher (luk-sakod makes a sl
   assert.equal(casts(relaxed.events)[0]?.spiritId, 'naga');
 
   const t = strict.controller.updateThresholds({ voiceThreshold: 0.1, mudraThreshold: 0.99 });
-  assert.deepEqual(t, { voiceThreshold: 0.5, mudraThreshold: 0.6 });
+  assert.deepEqual(t, { voiceThreshold: 0.25, mudraThreshold: 0.6 });
   assert.deepEqual(strict.controller.updateThresholds({ voiceThreshold: 0.7, mudraThreshold: 0.27 }), { voiceThreshold: 0.7, mudraThreshold: 0.27 });
 });
 
@@ -559,6 +559,87 @@ test('Practice telemetry: resetSeals clears buffer and mudra-live emits hands, s
   const resetEv = events.filter((e) => e.type === 'seal-progress').at(-1);
   assert.equal(resetEv.stage, 'reset');
   assert.deepEqual(resetEv.buffer, []);
+  controller.destroy();
+});
+
+test('Thai ASR mishearings resolve reliably at threshold 0.45 and 0.30', () => {
+  const index = demoIndex();
+  const samples = [
+    ['เพ่งกระสิน', 'phaeng-kasin'],
+    ['เกาะมหาอุด', 'kro-maha-ut'],
+    ['คลื่นสองพบ', 'khluen-song-phop'],
+    ['ควายทะนู', 'kwai-thanu'],
+    ['ตัวหมอม', 'tua-mom'],
+    ['ปลูกของ', 'plook-khong'],
+    ['เสือสะหมิง', 'suea-saming'],
+  ];
+  for (const [spoken, expectedId] of samples) {
+    assert.equal(matchSpeech(spoken, index, { final: true, threshold: 0.45 })?.id, expectedId, `${spoken} @0.45`);
+    assert.equal(matchSpeech(spoken, index, { final: true, threshold: 0.30 })?.id, expectedId, `${spoken} @0.30`);
+  }
+});
+
+test('interimFuzzy: true fires once across interim → final and emits bestId telemetry', () => {
+  const index = demoIndex();
+  // Default interimFuzzy: false still requires exact interim ("คายธนุ" has no exact alias match).
+  assert.equal(matchSpeech('คายธนุ', index, { final: false, threshold: 0.45, interimFuzzy: false }), null);
+  // Close fuzzy match when below strict threshold returns a telemetry candidate.
+  const cand = bestSpeechCandidate('คายธนุ', index);
+  assert.equal(cand?.id, 'kwai-thanu');
+  assert.ok(cand.similarity > 0.6);
+
+  const { controller, events } = makeController({ voiceThreshold: 0.45, interimFuzzy: true });
+  // Trigger fuzzy interim match ("คายธนุ") then final for same resultIndex.
+  controller.handleSpeech('คายธนุ', { final: false, resultIndex: 2 }, 100);
+  controller.handleSpeech('ควายธนู', { final: true, resultIndex: 2 }, 350);
+  const castEvents = casts(events);
+  assert.equal(castEvents.length, 1);
+  assert.equal(castEvents[0].spellId, 'kwai-thanu');
+  assert.equal(castEvents[0].source, 'voice');
+
+  // Unmatched speech still emits bestId, bestSimilarity, and current threshold for the gauge.
+  controller.updateThresholds({ voiceThreshold: 0.85 });
+  controller.handleSpeech('คายธนุ', { final: true, resultIndex: 3 }, 900);
+  const speechEv = events.filter((e) => e.type === 'speech').at(-1);
+  assert.equal(speechEv.matchedId, null);
+  assert.equal(speechEv.bestId, 'kwai-thanu');
+  assert.ok(speechEv.bestSimilarity > 0.6);
+  assert.equal(speechEv.threshold, 0.85);
+});
+
+test('speechMode standard starts unfiltered SpeechRecognition and setSpeechMode switches to hall', async () => {
+  const track = { kind: 'audio', readyState: 'live' };
+  const calls = [];
+  class FakeSpeech {
+    constructor() { FakeSpeech.instances.push(this); }
+    start(arg) { this.arg = arg; calls.push(arg ? 'track' : 'default'); }
+    abort() { this.aborted = true; }
+  }
+  FakeSpeech.instances = [];
+  const micArgs = [];
+  const controller = new CastController({
+    speechMode: 'standard',
+    deps: {
+      createMicrophone: () => ({ open: async (opts) => { micArgs.push(opts); return track; }, close() {} }),
+      Speech: FakeSpeech,
+      supportsProcessedSpeech: () => false,
+      verifyTrackRecognition: () => true,
+    },
+  });
+
+  const r1 = await controller.startMic();
+  assert.equal(r1.ok, true);
+  assert.equal(r1.speech, 'unfiltered');
+  assert.equal(micArgs.at(-1).enabled, false);
+  assert.equal(calls.at(-1), 'default');
+
+  // Switch to hall mode cleanly with processed track support enabled.
+  controller.deps.supportsProcessedSpeech = () => true;
+  const r2 = await controller.setSpeechMode('hall');
+  assert.equal(r2.ok, true);
+  assert.equal(r2.speech, 'processed');
+  assert.equal(micArgs.at(-1).enabled, true);
+  assert.equal(calls.at(-1), 'track');
   controller.destroy();
 });
 

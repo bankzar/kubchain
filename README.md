@@ -45,8 +45,10 @@
   - `lotus` **ประนมบัวแก้ว** — กางนิ้วทั้งห้าสองมือ ประกบปลายนิ้วเข้าหากันเหมือนกลีบบัว
   - `fang` **เขี้ยวพยัคฆ์** — ชูนิ้วชี้กับนิ้วก้อยทั้งสองมือ ไขว้ข้อมือเป็นเขี้ยว
   - `wing` **ปีกครุฑ** — ชูนิ้วชี้–กลางมือหนึ่งเป็นปีก อีกมือกำไว้
-- **ช่องทางที่ 2 — Hall-Ready Voice Casting (`Web Speech API th-TH / en` + AudioWorklet `saiyavet-mic-gate` + Fuzzy Matcher):**
-  - กรองเสียงรบกวนในห้องจัดงานด้วย High-pass / Low-pass / Adaptive Noise Gate และ **เบาเสียงเกมลงเหลือ 28% อัตโนมัติ** (`Audio Ducking`) ขณะผู้เล่นพูด
+- **ช่องทางที่ 2 — Voice Casting + Accuracy Gauge (`Web Speech API th-TH / en` + `saiyavet-mic-gate` + Fuzzy Matcher):**
+  - มี **เกจปรับความแม่นเสียง (`25%–90%`, ค่าเริ่มต้น `45%`)** แสดงแถบ `%` ความใกล้เคียงแบบเรียลไทม์ พร้อมโบนัสลดเกณฑ์อัตโนมัติจาก `ลูกสะกดจิตนิ่ง` / `ลิงลม`
+  - สลับได้ 2 โหมด: **`ไมค์ปกติ`** (รับตรงเปิด AGC เหมาะกับไมค์โน้ตบุ๊ก/ห้องเงียบ) และ **`กรองฮอลล์`** (AudioWorklet Adaptive Noise Gate `-50 dB` + ปุ่ม **คาลิเบรต** สำหรับห้องจัดงานที่มีเสียงดัง)
+  - รองรับ `interimFuzzy` ออกท่ารวดเร็วทันทีระหว่างพูด และ **เบาเสียงเกมลงเหลือ 28% อัตโนมัติ** (`Audio Ducking`) ขณะผู้เล่นพูด
 - **ช่องทางสำรอง (Fallback) — ปุ่มบนหน้าจอ & คีย์บอร์ด `1–8`** (รับประกันเดโมบนเวทีเล่นได้เสมอแม้ไม่มีกล้อง/ไมค์)
 - **กติกา `OR` และ `AND` (Empowered ×2):**
   - **ทำอย่างใดอย่างหนึ่ง (`OR`)**: ทำมุทราครบชุด **หรือ** พูดคำร่าย **หรือ** กดปุ่ม `1–8` ก็ร่ายคาถาได้ทันที
@@ -150,8 +152,8 @@ contracts/
   deploy.mjs                Zero-dependency status / compile / deploy tool
 design-system/saiyavet/     Design system MASTER guide, CSS tokens & JSON tokens
 tests/
-  engine.test.mjs           53 unit/simulation tests (mudra, speech, CastController, combat, compliance)
-  api.test.mjs              31 API, crypto, safety-filter & compliance tests (Total: 84 tests)
+  engine.test.mjs           56 unit/simulation tests (mudra, speech, CastController, combat, compliance)
+  api.test.mjs              31 API, crypto, safety-filter & compliance tests (Total: 87 tests)
 ```
 
 ---
@@ -163,7 +165,7 @@ tests/
 ```powershell
 cd D:\naruto\saiyavet
 npm run dev                  # starts http://localhost:4199 (or: node server/index.mjs)
-npm test                     # runs all 84 tests across tests/engine.test.mjs & tests/api.test.mjs
+npm test                     # runs all 87 tests across tests/engine.test.mjs & tests/api.test.mjs
 ```
 
 With no keys configured, the server runs in **`local-sim`** mode. The Taba ledger, EIP-712 attestations (signed with a public dev key) and the deterministic yantra seed all work identically to on-chain execution. Transaction hashes are deterministic local hashes and responses carry `simulated: true`.

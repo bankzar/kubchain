@@ -1,4 +1,4 @@
-import { PATHS, RELICS, CHANNEL_SPIRITS, SPELLS, computePlayerStats, SaiyavetBattle } from './engine/relics-and-combat.js'
+import { PATHS, RELICS, CHANNEL_SPIRITS, SPELLS, BASE_STATS, THRESHOLD_LIMITS, computePlayerStats, SaiyavetBattle } from './engine/relics-and-combat.js'
 import { CastController } from './engine/cast-controller.js'
 import { textSimilarity } from './engine/speech-matcher.js'
 import { icon, yantra, linkQR } from './yantra-svg.js'
@@ -11,11 +11,31 @@ const set = (id,text) => {
   if ($(id).textContent !== String(text)) $(id).textContent = text
 }
 const list = value => value instanceof Map ? [...value.values()] : Object.values(value)
+const clamp = (n, min, max) => Math.max(min, Math.min(max, n))
 const relics = list(RELICS)
 const spirits = list(CHANNEL_SPIRITS)
 const paths = list(PATHS)
+const targetNames = new Map([...SPELLS, ...spirits].map(item => [item.id, item.nameTh]))
+const VOICE_PREFS_KEY = 'saiyavet-voice-v1'
+const loadVoicePrefs = () => {
+  try {
+    const saved = JSON.parse(localStorage.getItem(VOICE_PREFS_KEY))
+    const base = clamp(Number(saved?.base) || 0.45, THRESHOLD_LIMITS.voice.min, 0.90)
+    const mode = ['standard', 'hall'].includes(saved?.mode) ? saved.mode : 'standard'
+    return { base, mode }
+  } catch { return { base: 0.45, mode: 'standard' } }
+}
+const voicePrefs = loadVoicePrefs()
+const saveVoicePrefs = () => {
+  try { localStorage.setItem(VOICE_PREFS_KEY, JSON.stringify(voicePrefs)) } catch {}
+}
 const audio = new GameAudio()
-const cast = new CastController({ onDuck: active => audio.setDucking(active) })
+const cast = new CastController({
+  onDuck: active => audio.setDucking(active),
+  speechMode: voicePrefs.mode,
+  allowUnfilteredSpeech: true,
+  interimFuzzy: true,
+})
 const effect = createEffects($('effects'))
 const tones = {white:'#f5c451',dark:'#ff7386',hybrid:'#b58cff'}
 const names = {white:'เพ่งกสิณสมาธิ',dark:'อาคมต้องห้าม',hybrid:'อาคมสองภพ'}
@@ -203,14 +223,34 @@ function renderShrine() {
   }
 }
 
+function effectiveVoiceThreshold(stats = computePlayerStats(profile?.equipped || [], run?.active || null)) {
+  const bonus = Math.round((stats.voiceThreshold - BASE_STATS.voiceThreshold) * 100) / 100
+  const eff = clamp(Math.round((voicePrefs.base + bonus) * 100) / 100, THRESHOLD_LIMITS.voice.min, THRESHOLD_LIMITS.voice.max)
+  return { eff, bonus }
+}
+function renderVoiceControls(eff, bonus) {
+  if ($('voiceSlider')) $('voiceSlider').value = String(Math.round(voicePrefs.base * 100))
+  set('voicePct', percent(eff) + (bonus < 0 ? ` (${percent(bonus)})` : ''))
+  if ($('voiceMark')) $('voiceMark').style.left = clamp(Math.round(eff * 100), 2, 98) + '%'
+  $('modeStd')?.setAttribute('aria-pressed', String(voicePrefs.mode === 'standard'))
+  $('modeHall')?.setAttribute('aria-pressed', String(voicePrefs.mode === 'hall'))
+  if ($('calMicBtn')) $('calMicBtn').hidden = voicePrefs.mode !== 'hall'
+}
+function resetVoiceMeter() {
+  if ($('voiceFill')) { $('voiceFill').style.width = '0%'; $('voiceFill').classList.remove('ok') }
+  if ($('voiceHint')) $('voiceHint').classList.remove('ok')
+  set('voiceHint', 'ลดเกจลงหากพูดแล้วท่าไม่ออก')
+}
 function updateStats(active=run?.active) {
   const stats=computePlayerStats(profile.equipped,active || null)
-  cast.updateThresholds({voiceThreshold:stats.voiceThreshold,mudraThreshold:stats.mudraThreshold})
-  const values={Voice:percent(stats.voiceThreshold),Mudra:percent(stats.mudraThreshold),
+  const { eff, bonus } = effectiveVoiceThreshold(stats)
+  cast.updateThresholds({voiceThreshold:eff,mudraThreshold:stats.mudraThreshold})
+  const values={Voice:percent(eff),Mudra:percent(stats.mudraThreshold),
     Crit:percent(stats.critChance),DMG:percent(stats.dmgMult),MP:stats.maxMp,DEF:percent(stats.defReduction)}
   $('stats').innerHTML=Object.entries(values).map(([k,v])=>`<span>${k} ${v}</span>`).join('')
   set('gear',relics.filter(r=>profile.equipped.includes(r.id)).map(r=>r.nameTh).join(' · ') || 'ยังไม่สวมของขลัง')
-  if(run?.practice) updateTelemetry(stats)
+  renderVoiceControls(eff, bonus)
+  if(run?.practice) updateTelemetry(stats, eff)
 }
 function setDrill(target=null) {
   if(run) run.drill=target
@@ -224,18 +264,18 @@ function setDrill(target=null) {
   set('drillRecipe','มุทรา: '+target.sealSeq.map(k=>signs[k]?.[1] || k).join(' → '))
   set('drillChant','คำร่าย: “'+target.chantTh+'”'+(target.chantEn?' / “'+target.chantEn+'”':''))
 }
-function updateTelemetry(stats=computePlayerStats(profile.equipped,run?.active || null)) {
+function updateTelemetry(stats=computePlayerStats(profile.equipped,run?.active || null), eff=effectiveVoiceThreshold(stats).eff) {
   if(!run?.practice) return
   const t=run.tel
   const mudraLabel=t.mudraId ? (signs[t.mudraId]?.[1] || t.mudraId)+' '+percent(t.mudraScore) : 'รอท่ามือ'
   const voiceLabel=t.speechText ? `“${t.speechText.slice(0,14)}” ${percent(t.speechScore)}` : 'รอเสียง'
   set('telHands',`มือ ${t.hands}/2`)
   set('telMudra',`${mudraLabel} · เกณฑ์ ${percent(stats.mudraThreshold)}`)
-  set('telVoice',`${voiceLabel} · เกณฑ์ ${percent(stats.voiceThreshold)}`)
+  set('telVoice',`${voiceLabel} · เกณฑ์ ${percent(eff)}`)
   set('telCount',`ร่าย ${run.practiceCasts} · อาคมสมบูรณ์ ${run.practiceEmpowered}`)
   $('telHands').classList.toggle('ok',t.hands===2)
   $('telMudra').classList.toggle('ok',!!t.mudraId && t.mudraScore>=stats.mudraThreshold)
-  $('telVoice').classList.toggle('ok',t.speechMatched || t.speechScore>=stats.voiceThreshold)
+  $('telVoice').classList.toggle('ok',t.speechMatched || t.speechScore>=eff)
 }
 function renderPracticeSpirits() {
   const host=$('practiceSpirits')
@@ -276,13 +316,43 @@ function devices(id,start,stop) {
   }
 }
 devices('camBtn',()=>cast.startCamera($('camera')),()=>cast.stopCamera())
-devices('micBtn',()=>cast.startMic(),()=>{cast.stopMic(); $('level').value=0; set('speech','เปิดไมค์เพื่อร่ายคาถา')})
+devices('micBtn',()=>cast.startMic(),()=>{cast.stopMic(); $('level').value=0; set('speech','เปิดไมค์เพื่อร่ายคาถา'); resetVoiceMeter()})
+$('voiceSlider').oninput=()=>{
+  voicePrefs.base = clamp(Number($('voiceSlider').value) / 100, THRESHOLD_LIMITS.voice.min, 0.90)
+  saveVoicePrefs()
+  updateStats()
+  const { eff } = effectiveVoiceThreshold()
+  if ($('voiceHint')) {
+    $('voiceHint').classList.remove('ok')
+    set('voiceHint', `ตั้งเกณฑ์ความเหมือน ${percent(eff)} · ลองพูดชื่อคาถา`)
+  }
+}
+for (const btn of all('[data-vmode]')) {
+  btn.onclick = async () => {
+    const mode = btn.dataset.vmode === 'hall' ? 'hall' : 'standard'
+    if (voicePrefs.mode === mode) return
+    voicePrefs.mode = mode
+    saveVoicePrefs()
+    updateStats()
+    set('speech', mode === 'hall' ? 'สลับเป็นโหมดกรองฮอลล์…' : 'สลับเป็นโหมดไมค์ปกติ…')
+    const result = await cast.setSpeechMode(mode)
+    if (result?.ok === false) $('micBtn').setAttribute('aria-pressed', 'false')
+  }
+}
+$('calMicBtn').onclick=()=>{
+  if (cast.calibrateMic()) {
+    set('speech','กำลังวัดเสียงพื้นหลัง 2 วินาที (โปรดเงียบสักครู่)…')
+  } else {
+    notice('กรุณาเปิดไมค์ในโหมดกรองฮอลล์ก่อนคาลิเบรต')
+  }
+}
 function stop() {
   run=null
   cast.stopCamera()
   cast.stopMic()
   $('camera').srcObject=null
   $('level').value=0
+  resetVoiceMeter()
   for(const id of ['camBtn','micBtn']) $(id).setAttribute('aria-pressed','false')
 }
 function channel(id) {
@@ -376,11 +446,25 @@ cast.onEvent(e=>{
       break
     case 'speech': {
       set('speech',e.transcript || e.text || '…')
-      let sim=e.similarity || 0
+      const { eff } = effectiveVoiceThreshold()
+      let sim=e.matchedId ? (e.similarity || 1) : (e.bestSimilarity || 0)
+      let targetId=e.matchedId || e.bestId || null
       if(!sim && run.drill) {
         const al=[...(run.drill.aliases || []),run.drill.chantTh,run.drill.chantEn].filter(Boolean)
         sim=al.length ? Math.max(...al.map(a=>textSimilarity(e.text || '',a))) : 0
+        targetId=run.drill.id
       }
+      const targetName=targetId ? (targetNames.get(targetId) || targetId) : ''
+      if($('voiceFill')) {
+        $('voiceFill').style.width=clamp(Math.round(sim*100),0,100)+'%'
+        $('voiceFill').classList.toggle('ok',!!e.matchedId)
+      }
+      if($('voiceHint')) $('voiceHint').classList.toggle('ok',!!e.matchedId)
+      set('voiceHint',e.matchedId
+        ? `✓ ร่าย ${targetName} (${percent(sim)} ≥ ${percent(eff)})`
+        : targetName && sim>0
+          ? `ใกล้เคียง ${targetName} ${percent(sim)} (เกณฑ์ ${percent(eff)})`
+          : 'ไม่ได้ยินชื่อคาถา · ลองพูดช้าลงหรือลดเกจ')
       run.tel.speechText=e.text || e.transcript || ''
       run.tel.speechScore=sim
       run.tel.speechMatched=!!e.matchedId
@@ -390,6 +474,13 @@ cast.onEvent(e=>{
     case 'mic-level': $('level').value=e.level ?? e.value ?? 0; break
     case 'status':
       if(e.message) set('action',e.message)
+      if(e.channel==='speech' || (e.channel==='mic' && ['calibrated','denied','unsupported','error','ended'].includes(e.state))) {
+        if(e.message) set('speech',e.message)
+      }
+      if(e.channel==='speech' && ['unavailable','denied','error'].includes(e.state)) {
+        if($('voiceHint')) $('voiceHint').classList.remove('ok')
+        set('voiceHint',e.state==='unavailable' ? 'เบราว์เซอร์นี้สั่งเสียงไม่ได้ · ใช้ท่ามือหรือปุ่ม 1–8' : e.message)
+      }
       if(['off','failed','denied','error'].includes(e.state) && ['camera','mic'].includes(e.channel)) {
         $(e.channel==='mic'?'micBtn':'camBtn').setAttribute('aria-pressed','false')
       }
@@ -520,7 +611,10 @@ function startSession({practice=false,keepDevices=false}={}) {
   set('taunt','เจ้าจะผนึกเงาของข้าได้หรือ')
   set('warning','')
   set('action',practice?'โหมดซ้อม: เปิดกล้อง/ไมค์ หรือกดปุ่ม 1–8 เพื่อฝึกท่า':'กดคาถาหรือใช้ปุ่มตัวเลขเพื่อร่าย')
-  set('speech','เปิดไมค์เพื่อร่ายคาถา')
+  if (!keepDevices) {
+    set('speech','เปิดไมค์เพื่อร่ายคาถา')
+    resetVoiceMeter()
+  }
   set('progress','แตะท่ามือเพื่อดูวิธีทำ')
   set('hit','')
   all('[data-sign]').forEach(el=>el.classList.remove('lit'))

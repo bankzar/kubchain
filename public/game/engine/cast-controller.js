@@ -19,7 +19,7 @@
 //   { type:'status', channel:'camera'|'mic'|'speech'|'controller', state, message }
 
 import { SPELLS, CHANNEL_SPIRITS, EMPOWER_WINDOW_MS, THRESHOLD_LIMITS, BASE_STATS } from './relics-and-combat.js';
-import { buildSpeechIndex, detectSpeech } from './speech-matcher.js';
+import { buildSpeechIndex, detectSpeech, bestSpeechCandidate } from './speech-matcher.js';
 import { MudraDetector } from './mudra-detector.js';
 import { Microphone, supportsProcessedSpeech, verifyTrackRecognition, startProcessedRecognition } from './microphone.js';
 
@@ -35,7 +35,7 @@ export class CastController {
       voiceThreshold = BASE_STATS.voiceThreshold, mudraThreshold = BASE_STATS.mudraThreshold,
       empowerWindowMs = EMPOWER_WINDOW_MS, dwellMs = 450, sealTimeoutMs = 5000, debounceMs = 600,
       meditateMs = 2400, holdGraceMs = 300, duckReleaseMs = 800, lang = 'th-TH',
-      allowUnfilteredSpeech = false, noiseGate = true,
+      allowUnfilteredSpeech = false, noiseGate = true, speechMode = 'auto', interimFuzzy = false,
       clock = defaultClock, onDuck = null, deps = {},
     } = options;
 
@@ -52,7 +52,9 @@ export class CastController {
     this.duckReleaseMs = duckReleaseMs;
     this.lang = lang;
     this.allowUnfilteredSpeech = allowUnfilteredSpeech;
-    this.noiseGate = noiseGate;
+    this.speechMode = ['standard', 'hall', 'auto'].includes(speechMode) ? speechMode : 'auto';
+    this.interimFuzzy = !!interimFuzzy;
+    this.noiseGate = this.speechMode === 'hall' ? true : this.speechMode === 'standard' ? false : !!noiseGate;
     this.voiceThreshold = clamp(voiceThreshold, THRESHOLD_LIMITS.voice.min, THRESHOLD_LIMITS.voice.max);
     this.mudraThreshold = clamp(mudraThreshold, THRESHOLD_LIMITS.mudra.min, THRESHOLD_LIMITS.mudra.max);
 
@@ -124,6 +126,18 @@ export class CastController {
   setPath(path) {
     this.path = path;
     if (path !== 'white') this._resetHold();
+  }
+
+  async setSpeechMode(mode) {
+    const next = ['standard', 'hall', 'auto'].includes(mode) ? mode : 'auto';
+    this.speechMode = next;
+    if (next === 'hall') this.noiseGate = true;
+    else if (next === 'standard') this.noiseGate = false;
+    if (this.micActive) {
+      this.stopMic();
+      return this.startMic();
+    }
+    return { ok: true, speech: this.speechState };
   }
 
   /* ───────────── casting (OR / AND) ───────────── */
@@ -301,12 +315,31 @@ export class CastController {
     if (!texts.length) return [];
     let detections = [];
     for (const text of texts) {
-      detections = detectSpeech(text, this.speechIndex, { final, threshold: this.voiceThreshold });
-      if (detections.length) break;
+      const candidate = detectSpeech(text, this.speechIndex, {
+        final, threshold: this.voiceThreshold, interimFuzzy: this.interimFuzzy,
+      });
+      if (!candidate.length) continue;
+      const candMax = Math.max(...candidate.map((d) => d.similarity));
+      const bestMax = detections.length ? Math.max(...detections.map((d) => d.similarity)) : -1;
+      if (!detections.length || candMax > bestMax) {
+        detections = candidate;
+        if (candMax >= 1) break;
+      }
+    }
+    let best = null;
+    if (!detections.length) {
+      for (const text of texts) {
+        const candidate = bestSpeechCandidate(text, this.speechIndex);
+        if (candidate && (!best || candidate.similarity > best.similarity)) best = candidate;
+      }
     }
     this._emit({
       type: 'speech', text: texts[0], final, resultIndex,
-      matchedId: detections[0]?.id ?? null, matched: detections.map((d) => d.id), similarity: detections[0]?.similarity ?? 0,
+      matchedId: detections[0]?.id ?? null, matched: detections.map((d) => d.id),
+      similarity: detections[0]?.similarity ?? 0,
+      bestId: detections[0]?.id ?? best?.id ?? null,
+      bestSimilarity: detections[0]?.similarity ?? best?.similarity ?? 0,
+      threshold: this.voiceThreshold,
     });
     // Count occurrences per incantation so interim → final of the same utterance never recasts.
     const seen = new Map();
@@ -476,15 +509,17 @@ export class CastController {
     const supports = this.deps.supportsProcessedSpeech || supportsProcessedSpeech;
     const verify = this.deps.verifyTrackRecognition || verifyTrackRecognition;
     let processed = false;
-    try {
-      processed = !!Speech && supports(Speech);
-      if (processed) verify(Speech);
-    } catch {
-      processed = false;
+    if (this.speechMode !== 'standard') {
+      try {
+        processed = !!Speech && supports(Speech);
+        if (processed) verify(Speech);
+      } catch {
+        processed = false;
+      }
     }
-    if (!processed && !(this.allowUnfilteredSpeech && Speech)) {
+    if (!processed && !((this.speechMode === 'standard' || this.allowUnfilteredSpeech) && Speech)) {
       this.speechState = 'unavailable';
-      this._status('speech', 'unavailable', 'เบราว์เซอร์นี้ยังสั่งเสียงผ่านตัวกรองไม่ได้ (ต้องใช้ Chrome/Edge เวอร์ชันใหม่บนคอมพิวเตอร์) · ใช้ท่ามือหรือปุ่มแทนได้');
+      this._status('speech', 'unavailable', 'เบราว์เซอร์นี้ไม่รองรับการสั่งด้วยเสียง (แนะนำ Chrome/Edge บนคอมพิวเตอร์) · ใช้ท่ามือหรือปุ่มแทนได้');
       return false;
     }
     try {
@@ -492,7 +527,7 @@ export class CastController {
       rec.lang = this.lang;
       rec.continuous = true;
       rec.interimResults = true;
-      rec.maxAlternatives = 3;
+      rec.maxAlternatives = 5;
       rec.onresult = (event) => { if (session === this.micSession) this._onSpeechResult(event); };
       rec.onerror = (event) => {
         if (session !== this.micSession) return;
@@ -512,7 +547,7 @@ export class CastController {
       this.newSpeechSession();
       this._beginRecognition(track, processed);
       this.speechState = processed ? 'processed' : 'unfiltered';
-      this._status('speech', 'on', processed ? 'ฟังเสียงผ่านตัวกรองฮอลล์แล้ว · ลองสวดชื่อคาถา' : 'ฟังเสียงจากไมค์หลักของเบราว์เซอร์ (ไม่ผ่านตัวกรอง)');
+      this._status('speech', 'on', processed ? 'กำลังฟังเสียง (โหมดกรองฮอลล์) · พูดชื่อคาถาได้เลย' : 'กำลังฟังเสียง (โหมดไมค์ปกติ) · พูดชื่อคาถาได้เลย');
       return true;
     } catch (error) {
       this.recognizer = null;

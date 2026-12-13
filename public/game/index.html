@@ -94,6 +94,24 @@
           </div>
           <meter id="level" min="0" max="1" value="0" aria-label="ระดับเสียง"></meter>
           <div id="speech" aria-live="polite">เปิดไมค์เพื่อร่ายคาถา</div>
+          <div class="voice-box" id="voiceBox">
+            <div class="voice-head">
+              <label for="voiceSlider">ความแม่นเสียง</label>
+              <strong id="voicePct">45%</strong>
+            </div>
+            <input type="range" id="voiceSlider" min="25" max="90" step="5" value="45" aria-label="เกจปรับความแม่นเสียง">
+            <div class="voice-scale"><span>25% ง่ายสุด</span><span>50%</span><span>90% เป๊ะ</span></div>
+            <div class="voice-meter" aria-hidden="true">
+              <span id="voiceFill"></span>
+              <i id="voiceMark"></i>
+            </div>
+            <small id="voiceHint">ลดเกจลงหากพูดแล้วท่าไม่ออก</small>
+            <div class="voice-modes" role="group" aria-label="โหมดรับเสียง">
+              <button type="button" id="modeStd" data-vmode="standard" aria-pressed="true">ไมค์ปกติ</button>
+              <button type="button" id="modeHall" data-vmode="hall" aria-pressed="false">กรองฮอลล์</button>
+              <button type="button" id="calMicBtn" hidden title="วัดเสียงรบกวนในห้อง 2 วินาที">คาลิเบรต</button>
+            </div>
+          </div>
           <div id="guide"></div>
           <div id="progress"></div>
           <button id="channel"></button>

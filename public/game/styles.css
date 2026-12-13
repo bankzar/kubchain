@@ -154,6 +154,20 @@ video { transform:scaleX(-1) }
 .devices,.buttons,.battleNav { gap:8px; margin-top:10px }
 .devices button,#channel { flex:1; padding:6px; width:100%; font-size:14px }
 meter { width:100%; display:block; margin-block:4px; accent-color:var(--gold) }
+.voice-box { margin-block:6px; padding:8px; border-radius:8px; background:#0d0a19c8; border:1px solid #ffffff1c }
+.voice-head { display:flex; justify-content:space-between; align-items:center; gap:6px; font-size:13px; color:var(--muted) }
+#voicePct { font:600 13px var(--mono); color:var(--gold) }
+#voiceSlider { padding:0; border:none; background:transparent; min-height:28px; min-width:0; width:100%; accent-color:var(--gold); cursor:pointer; margin:2px 0 }
+.voice-scale { display:flex; justify-content:space-between; font-size:11px; color:var(--muted); opacity:.8 }
+.voice-meter { position:relative; height:8px; border-radius:99px; background:#1e1633; border:1px solid #ffffff1c; overflow:hidden; margin:5px 0 4px }
+#voiceFill { display:block; height:100%; width:0%; background:linear-gradient(90deg,#dc2626,#f59e0b); transition:width .15s ease,background-color .15s }
+#voiceFill.ok { background:linear-gradient(90deg,#14b8a6,#f5c451) }
+#voiceMark { position:absolute; top:0; bottom:0; left:45%; width:2px; background:#fff; box-shadow:0 0 4px var(--gold); pointer-events:none; transform:translateX(-1px) }
+#voiceHint { display:block; text-align:center; font-size:12px; min-height:17px; color:#d9cfe8; overflow-wrap:anywhere }
+#voiceHint.ok { color:#9df7e8 }
+.voice-modes { display:flex; gap:4px; margin-top:6px }
+.voice-modes button { flex:1; min-height:36px; min-width:0; padding:4px 6px; font-size:12px; border-color:#585469; background:#101020 }
+.voice-modes button[aria-pressed=true] { border-color:var(--gold); background:linear-gradient(155deg,#3b2d18,#141120); color:var(--gold); box-shadow:0 0 10px #f5c45122 }
 #speech,#progress,#chant,#shadow,#gear { text-align:center; display:block; overflow-wrap:anywhere }
 #guide button { border:none; font-size:13px; background:transparent; padding:5px 0 }
 #guide .lit { color:var(--gold); background:#473825 }
@@ -224,6 +238,8 @@ code { display:block; overflow-wrap:anywhere; margin-bottom:6px }
   #stats { gap:4px }
   #stats span { overflow-wrap:anywhere }
   .devices button { flex-direction:column; gap:2px; padding:4px }
+  .voice-box { padding:6px }
+  .voice-modes { flex-wrap:wrap }
   #spells { grid-template-columns:repeat(2,minmax(0,1fr)) }
   #action,#speech,#chant,#progress { font-size:13px }
   #exit { flex:none }
@@ -269,6 +285,7 @@ code { display:block; overflow-wrap:anywhere; margin-bottom:6px }
   .target { height:360px }
   .fieldBattle .panel { padding:10px }
   .preview { height:94px }
+  .voice-box { padding:6px }
   #sigil { max-width:135px }
   .bossHUD h2 { font-size:22px }
   #spells button { padding:5px 2px }

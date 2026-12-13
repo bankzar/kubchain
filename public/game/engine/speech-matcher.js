@@ -149,15 +149,53 @@ function fuzzyDetections(text, norm, exact, index, threshold) {
 
 /**
  * All incantations heard in `text`, in spoken order.
- * @param {{final?:boolean, threshold?:number}} options  threshold = minimum similarity (0..1) for fuzzy matches.
+ * @param {{final?:boolean, threshold?:number, interimFuzzy?:boolean}} options  threshold = minimum similarity (0..1) for fuzzy matches.
  */
-export function detectSpeech(text, index, { final = false, threshold = 0.8 } = {}) {
+export function detectSpeech(text, index, { final = false, threshold = 0.8, interimFuzzy = false } = {}) {
   const norm = normalizeSpeech(text);
   if (!norm || !index?.aliases?.length) return [];
   const exact = exactDetections(norm, index);
-  if (!final) return exact;
-  const limit = Math.max(0.3, Math.min(1, Number(threshold) || 0.8));
+  const limit = Math.max(0.25, Math.min(1, Number(threshold) || 0.8));
+  if (!final) {
+    if (!interimFuzzy || norm.length < MIN_FUZZY_LENGTH) return exact;
+    const interimLimit = Math.min(0.95, Math.max(limit + 0.08, 0.55));
+    return [...exact, ...fuzzyDetections(text, norm, exact, index, interimLimit)].sort((a, b) => a.start - b.start);
+  }
   return [...exact, ...fuzzyDetections(text, norm, exact, index, limit)].sort((a, b) => a.start - b.start);
+}
+
+/** Best candidate match (exact or closest similarity, even below threshold) for UI gauge telemetry. */
+export function bestSpeechCandidate(text, index) {
+  const norm = normalizeSpeech(text);
+  if (!norm || !index?.aliases?.length) return null;
+  const exact = exactDetections(norm, index);
+  if (exact.length) {
+    const top = [...exact].sort((a, b) => (b.end - b.start) - (a.end - a.start) || a.start - b.start)[0];
+    return { id: top.id, alias: top.alias, similarity: 1, exact: true };
+  }
+  const phrases = new Set([norm.slice(0, MAX_GAP_CHARS)]);
+  const words = wordSpans(text);
+  for (let i = 0; i < words.length; i++) {
+    for (let j = i; j < Math.min(words.length, i + 4); j++) {
+      const p = norm.slice(words[i].start, Math.min(words[j].end, words[i].start + MAX_GAP_CHARS));
+      if (p) phrases.add(p);
+    }
+  }
+  for (const len of index.fuzzyLengths || []) {
+    for (let s = 0; s + len <= Math.min(norm.length, MAX_GAP_CHARS); s++) {
+      phrases.add(norm.slice(s, s + len));
+    }
+  }
+  let best = null;
+  for (const phrase of phrases) {
+    for (const alias of index.aliases) {
+      const score = similarity(phrase, alias.norm);
+      if (!best || score > best.similarity || (score === best.similarity && alias.norm.length > best.len)) {
+        best = { id: alias.id, alias: alias.raw, similarity: score, exact: false, len: alias.norm.length };
+      }
+    }
+  }
+  return best && best.similarity > 0 ? { id: best.id, alias: best.alias, similarity: best.similarity, exact: false } : null;
 }
 
 /** The single best incantation in `text`, or null. */

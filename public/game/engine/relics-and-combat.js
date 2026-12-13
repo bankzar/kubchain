@@ -96,7 +96,7 @@ export const CHANNEL_SPIRITS = Object.freeze([
     buffSummaryTh: 'ป้องกัน +15% · ลดเงามืดที่รับ 20%',
     chantTh: 'พญานาค', chantEn: 'Naga',
     sealSeq: ['lotus', 'fang', 'fang'],
-    aliases: ['พญานาค', 'พระยานาค', 'นาค', 'phaya naga', 'naga', 'nagar'],
+    aliases: ['พญานาค', 'พระยานาค', 'นาค', 'พะยานาค', 'พญานาก', 'นาก', 'phaya naga', 'naga', 'nagar'],
     bonus: { defPct: 15, shadowReductionPct: 20 },
   }),
   spirit({
@@ -104,7 +104,7 @@ export const CHANNEL_SPIRITS = Object.freeze([
     buffSummaryTh: 'พลังโจมตี +20% · คริติคอล +5%',
     chantTh: 'พญาครุฑ', chantEn: 'Garuda',
     sealSeq: ['wing', 'lotus', 'wing'],
-    aliases: ['พญาครุฑ', 'พระยาครุฑ', 'ครุฑ', 'phaya garuda', 'garuda', 'karuda'],
+    aliases: ['พญาครุฑ', 'พระยาครุฑ', 'ครุฑ', 'พะยาครุฑ', 'พญาครุต', 'ครุต', 'ครุด', 'phaya garuda', 'garuda', 'karuda'],
     bonus: { atkPct: 20, critPct: 5 },
   }),
   spirit({
@@ -112,7 +112,7 @@ export const CHANNEL_SPIRITS = Object.freeze([
     buffSummaryTh: 'ความเสียหาย +10% · คริติคอล +15%',
     chantTh: 'เสือสมิง', chantEn: 'Saming',
     sealSeq: ['fang', 'wing', 'wing'],
-    aliases: ['เสือสมิง', 'สมิง', 'เสือ', 'suea saming', 'saming', 'tiger'],
+    aliases: ['เสือสมิง', 'สมิง', 'เสือ', 'เสือสะหมิง', 'เสือสมิ', 'สะหมิง', 'suea saming', 'saming', 'tiger'],
     bonus: { dmgPct: 10, critPct: 15 },
   }),
   spirit({
@@ -120,7 +120,7 @@ export const CHANNEL_SPIRITS = Object.freeze([
     buffSummaryTh: 'ร่ายง่ายขึ้น (เสียง −0.05 · ท่ามือ −0.04) · MP สูงสุด +10',
     chantTh: 'ลิงลม', chantEn: 'Ling Lom',
     sealSeq: ['wing', 'lotus', 'lotus'],
-    aliases: ['ลิงลม', 'ลิง', 'ling lom', 'monkey', 'lom'],
+    aliases: ['ลิงลม', 'ลิง', 'ลิงรม', 'ลิงลง', 'หลิงลม', 'ling lom', 'monkey', 'lom'],
     bonus: { mpBonus: 10, voiceThresholdDelta: -0.05, mudraThresholdDelta: -0.04 },
   }),
   spirit({
@@ -128,7 +128,7 @@ export const CHANNEL_SPIRITS = Object.freeze([
     buffSummaryTh: 'พลังชีวิตสูงสุด +40 · พลังอัญเชิญ +25%',
     chantTh: 'ช้างเอราวัณ', chantEn: 'Erawan',
     sealSeq: ['lotus', 'fang', 'lotus'],
-    aliases: ['ช้างเอราวัณ', 'เอราวัณ', 'เอราวัน', 'erawan', 'elephant', 'airavata'],
+    aliases: ['ช้างเอราวัณ', 'เอราวัณ', 'เอราวัน', 'ช้างเอราวัน', 'ช้าง', 'erawan', 'elephant', 'airavata'],
     bonus: { hpBonus: 40, summonBonusPct: 25 },
   }),
 ]);
@@ -149,41 +149,41 @@ export const SPELLS = Object.freeze([
     id: 'phaeng-kasin', path: 'white', nameTh: 'เพ่งกสิณ', nameEn: 'Kasina Focus', kind: 'meditate',
     chantTh: 'เพ่งกสิณ', sealSeq: ['lotus', 'lotus'], mpCost: 0, baseDamage: 0,
     shieldMs: 2600, shadowDelta: -22, mpRestore: MEDITATE_MP_RESTORE, cooldownMs: 3500,
-    aliases: ['เพ่งกสิณ', 'เพ่งกะสิน', 'เพงกสิน', 'กสิณ', 'kasina', 'phaeng kasin', 'focus'],
+    aliases: ['เพ่งกสิณ', 'เพ่งกะสิน', 'เพงกสิน', 'กสิณ', 'เพ่งกระสิน', 'เพ่งกระสินธุ์', 'เพ่งสิน', 'เพงกะสิน', 'กะสิน', 'กระสิน', 'สมาธิ', 'kasina', 'phaeng kasin', 'focus'],
     descriptionTh: 'ตั้งจิตนิ่งเพ่งวงกสิณ ฟื้น MP ล้างเงามืด และตั้งรับแรงโจมตีได้ครึ่งหนึ่ง',
   }),
   spell({
     id: 'kro-maha-ut', path: 'white', nameTh: 'เกราะมหาอุด', nameEn: 'Maha-Ut Ward', kind: 'shield',
     chantTh: 'เกราะมหาอุด', sealSeq: ['lotus', 'wing'], mpCost: 20, baseDamage: 10,
     shieldMs: 4500, shadowDelta: -8,
-    aliases: ['เกราะมหาอุด', 'มหาอุด', 'มหาอุตม์', 'เกราะ', 'kro maha ut', 'maha ut', 'shield', 'ward'],
+    aliases: ['เกราะมหาอุด', 'มหาอุด', 'มหาอุตม์', 'เกราะ', 'เกาะมหาอุด', 'เกราะมหาอุต', 'เกาะมหาอุต', 'เกราะมหาอุดม', 'มหาอุต', 'kro maha ut', 'maha ut', 'shield', 'ward'],
     descriptionTh: 'ชักเกราะยันต์ครอบกาย รับแรงโจมตีได้เกือบสามส่วน ถ้าร่ายตอนศัตรูเตรียมตวัดจะปัดป้องและสะท้อนกลับ',
   }),
   // ── สายดำ ──
   spell({
     id: 'plook-khong', path: 'dark', nameTh: 'ปลุกของอาคม', nameEn: 'Awaken the Charm', kind: 'attack',
     chantTh: 'ปลุกของอาคม', sealSeq: ['fang', 'fang'], mpCost: 15, baseDamage: 30, shadowDelta: 12,
-    aliases: ['ปลุกของอาคม', 'ปลุกของ', 'ปลุกเสก', 'plook khong', 'ploek khong', 'awaken'],
+    aliases: ['ปลุกของอาคม', 'ปลุกของ', 'ปลุกเสก', 'ปลูกของอาคม', 'ปลูกของ', 'ปลุกคลอง', 'ปลุกอาคม', 'ของอาคม', 'plook khong', 'ploek khong', 'awaken'],
     descriptionTh: 'ปลุกของขลังให้ออกฤทธิ์ พุ่งเข้าใส่ศัตรูทันที แลกกับเงามืดที่เพิ่มขึ้น',
   }),
   spell({
     id: 'mon-ngao-sakot', path: 'dark', nameTh: 'มนต์เงาสะกด', nameEn: 'Shadow Binding Verse', kind: 'attack',
     chantTh: 'มนต์เงาสะกด', sealSeq: ['fang', 'lotus'], mpCost: 28, baseDamage: 52, shadowDelta: 20,
-    aliases: ['มนต์เงาสะกด', 'มนต์เงา', 'เงาสะกด', 'mon ngao sakot', 'shadow', 'sakot', 'bind'],
+    aliases: ['มนต์เงาสะกด', 'มนต์เงา', 'เงาสะกด', 'มนเงาสะกด', 'มนเงา', 'มนต์เงาสะกต', 'มนต์เงาสก๊อต', 'สะกดเงา', 'mon ngao sakot', 'shadow', 'sakot', 'bind'],
     descriptionTh: 'บทสวดดึงเงาของศัตรูมารัดตัว ความเสียหายสูงแต่เงามืดพุ่งเร็ว',
   }),
   // ── สายผสม ──
   spell({
     id: 'khluen-song-phop', path: 'hybrid', nameTh: 'คลื่นสองภพ', nameEn: 'Twin Realm Wave', kind: 'attack',
     chantTh: 'คลื่นสองภพ', sealSeq: ['wing', 'wing'], mpCost: 22, baseDamage: 40, shadowDelta: 6,
-    aliases: ['คลื่นสองภพ', 'สองภพ', 'คลื่นสองโลก', 'khluen song phop', 'song phop', 'wave', 'twin wave', 'dual'],
+    aliases: ['คลื่นสองภพ', 'สองภพ', 'คลื่นสองโลก', 'คลื่นสองพบ', 'คืนสองภพ', 'คืนสองพบ', 'ขึ้นสองภพ', 'ขึ้นสองพบ', 'สองพบ', 'คลื่น', 'khluen song phop', 'song phop', 'wave', 'twin wave', 'dual'],
     descriptionTh: 'คลื่นแสงเงาจากสองภพซัดเข้าใส่ศัตรู สมดุลระหว่างพลังและราคาที่ต้องจ่าย',
   }),
   spell({
     id: 'an-choen-phithak', path: 'hybrid', nameTh: 'อัญเชิญพิทักษ์', nameEn: 'Summon the Guardian', kind: 'shield',
     chantTh: 'อัญเชิญพิทักษ์', sealSeq: ['wing', 'fang'], mpCost: 30, baseDamage: 14,
     shieldMs: 6000, shadowDelta: -4,
-    aliases: ['อัญเชิญพิทักษ์', 'พิทักษ์', 'อัญเชิญ', 'an choen phithak', 'phithak', 'guardian', 'protect'],
+    aliases: ['อัญเชิญพิทักษ์', 'พิทักษ์', 'อัญเชิญ', 'อันเชิญพิทักษ์', 'อันเชิญพิทัก', 'อัญเชิญพิทัก', 'อันเชิญ', 'พิทัก', 'an choen phithak', 'phithak', 'guardian', 'protect'],
     descriptionTh: 'อัญเชิญผู้พิทักษ์มายืนคุ้มกัน เกราะยาวนานและสะท้อนความเสียหายกลับไปเมื่อปัดป้องได้ทัน',
   }),
   // ── ตัวอัญเชิญขั้นสูง ──
@@ -191,14 +191,14 @@ export const SPELLS = Object.freeze([
     id: 'tua-mom', path: 'hybrid', nameTh: 'ตัวมอม', nameEn: 'Tua Mom', kind: 'summon', ultimate: true,
     chantTh: 'ตัวมอม', sealSeq: ['lotus', 'fang', 'wing'], mpCost: 60, baseDamage: 120, shadowDelta: 10,
     cooldownMs: 25000, summonAsset: './assets/art/summon-tua-mom.png',
-    aliases: ['ตัวมอม', 'มอม', 'tua mom', 'mom'],
+    aliases: ['ตัวมอม', 'มอม', 'ตัวหมอม', 'ตัวมอง', 'ตัวม็อม', 'หมอม', 'tua mom', 'mom'],
     descriptionTh: 'อัญเชิญสัตว์หิมพานต์ตัวมอมมาขย้ำศัตรู ขัดจังหวะการตวัดของบอสหากร่ายทันขณะเตรียมตัว',
   }),
   spell({
     id: 'kwai-thanu', path: 'hybrid', nameTh: 'ควายธนู', nameEn: 'Kwai Thanu', kind: 'summon', ultimate: true,
     chantTh: 'ควายธนู', sealSeq: ['fang', 'wing', 'fang'], mpCost: 80, baseDamage: 170, shadowDelta: 14,
     cooldownMs: 30000, summonAsset: './assets/art/summon-kwai-thanu.png',
-    aliases: ['ควายธนู', 'ธนู', 'kwai thanu', 'kwai', 'bow', 'buffalo'],
+    aliases: ['ควายธนู', 'ธนู', 'ควายทะนู', 'ควายถนน', 'ควายธะนู', 'ทะนู', 'ควาย', 'kwai thanu', 'kwai', 'bow', 'buffalo'],
     descriptionTh: 'อัญเชิญควายธนูยิงห่าลูกศรเงา ความเสียหายสูงสุดของเกม ขัดจังหวะการตวัดของบอสได้',
   }),
 ]);
@@ -216,7 +216,7 @@ export const BASE_STATS = Object.freeze({
   maxHp: 100, maxMp: 100, critChance: 0.05, voiceThreshold: 0.80, mudraThreshold: 0.35,
 });
 export const THRESHOLD_LIMITS = Object.freeze({
-  voice: Object.freeze({ min: 0.50, max: 0.95 }),
+  voice: Object.freeze({ min: 0.25, max: 0.95 }),
   mudra: Object.freeze({ min: 0.20, max: 0.60 }),
 });
 
