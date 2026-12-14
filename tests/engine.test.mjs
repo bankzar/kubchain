@@ -6,7 +6,7 @@ import path from 'node:path';
 
 import {
   PATHS, RELICS, RELIC_MAP, CHANNEL_SPIRITS, SPELLS, SPELL_MAP, BOSS, EMPOWER_WINDOW_MS, STARTING_TABA,
-  computePlayerStats, SaiyavetBattle,
+  SPIRIT_CAST_MS, SPIRIT_COST_MP, computePlayerStats, spiritStrikeDamage, SaiyavetBattle,
 } from '../public/game/engine/relics-and-combat.js';
 import {
   normalizeSpeech, buildSpeechIndex, detectSpeech, matchSpeech, bestSpeechCandidate,
@@ -857,6 +857,42 @@ test('spirit channelling: costs MP, applies distinct stats, refreshes for free, 
   s = battle.getState();
   assert.equal(s.player.activeSpirit, null);
   assert.equal(s.player.stats.atkMult, 1);
+});
+
+test('every spirit attack lands once at its impact cue and pays MP for a repeat', () => {
+  for (const spirit of CHANNEL_SPIRITS) {
+    const battle = new SaiyavetBattle({ rng: NO_CRIT });
+    battle.start(0);
+    const at = 100;
+    const cast = battle.castSpirit(spirit.id, { now: at, source: 'mudra' });
+    assert.equal(cast.mpSpent, SPIRIT_COST_MP, spirit.id);
+    const mp = battle.getState().player.mp;
+    assert.equal(battle.castSpirit(spirit.id, { now: at }).reason, 'cooldown');
+    assert.equal(battle.getState().player.mp, mp);
+    const damage = spiritStrikeDamage(spirit, battle.getState().player.stats);
+    battle.tick(at + spirit.impactMs - 1);
+    assert.equal(battle.getState().boss.hp, BOSS.maxHp);
+    const hit = battle.tick(at + spirit.impactMs).find(event => event.type === 'spirit-hit');
+    assert.deepEqual(hit, { type: 'spirit-hit', at: at + spirit.impactMs, spiritId: spirit.id, damage, source: 'mudra' });
+    assert.equal(battle.getState().boss.hp, BOSS.maxHp - damage);
+    assert.equal(battle.getState().yantraSeedInputs.castCount, 1);
+    assert.ok(battle.getState().yantraSeedInputs.chantIds.includes(spirit.id));
+    assert.equal(battle.castSpirit(spirit.id, { now: at + SPIRIT_CAST_MS }).mpSpent, SPIRIT_COST_MP);
+    assert.equal(battle.getState().boss.hp, BOSS.maxHp - damage);
+  }
+});
+
+test('a lethal spirit hit reports the remaining HP and finishes the fight', () => {
+  const battle = new SaiyavetBattle({ rng: NO_CRIT });
+  battle.start(0);
+  const naga = CHANNEL_SPIRITS.find(spirit => spirit.id === 'naga');
+  battle.bossHp = 7;
+  battle.castSpirit(naga.id, { now: 100 });
+  battle.tick(100 + naga.impactMs);
+  const state = battle.getState();
+  assert.equal(state.spiritHit.damage, 7);
+  assert.equal(state.boss.hp, 0);
+  assert.equal(state.status, 'victory');
 });
 
 test('spirit buffs change real combat numbers; a constructor-bound spirit starts active', () => {

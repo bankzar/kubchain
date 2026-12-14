@@ -1,4 +1,4 @@
-import { PATHS, RELICS, CHANNEL_SPIRITS, SPELLS, BASE_STATS, THRESHOLD_LIMITS, computePlayerStats, SaiyavetBattle } from './engine/relics-and-combat.js'
+import { PATHS, RELICS, CHANNEL_SPIRITS, SPELLS, BASE_STATS, THRESHOLD_LIMITS, SPIRIT_CAST_MS, computePlayerStats, SaiyavetBattle } from './engine/relics-and-combat.js'
 import { CastController } from './engine/cast-controller.js'
 import { textSimilarity } from './engine/speech-matcher.js'
 import { icon, yantra, linkQR } from './yantra-svg.js'
@@ -36,7 +36,7 @@ const cast = new CastController({
   allowUnfilteredSpeech: true,
   interimFuzzy: true,
 })
-const effect = createEffects($('effects'))
+const effect = createEffects($('effects'), $('arena-effects'))
 const tones = {white:'#f5c451',dark:'#ff7386',hybrid:'#b58cff'}
 const names = {white:'เพ่งกสิณสมาธิ',dark:'อาคมต้องห้าม',hybrid:'อาคมสองภพ'}
 const signs = {lotus:['ประกบปลายนิ้วทั้งสองมือ','บัว'],fang:['ชูนิ้วชี้และก้อยทั้งสองมือ ไขว้ข้อมือ','เขี้ยว'],wing:['ชูนิ้วชี้และกลาง อีกมือกำไว้','ปีก']}
@@ -348,6 +348,7 @@ $('calMicBtn').onclick=()=>{
 }
 function stop() {
   run=null
+  effect.cancelAll?.()
   cast.stopCamera()
   cast.stopMic()
   $('camera').srcObject=null
@@ -355,46 +356,46 @@ function stop() {
   resetVoiceMeter()
   for(const id of ['camBtn','micBtn']) $(id).setAttribute('aria-pressed','false')
 }
-function channel(id) {
+function channel(id, source='manual') {
   if(!run || run.pause) return
   const selected=spirits.find(s=>s.id===id) || spirit
+  const now=performance.now()
   if(run.practice) {
-    audio.play(selected.id)
-    effect(document.querySelector('.target'),selected.id,selected.nameTh,selected.color)
+    // A new drill cast replaces the previous preview. The real arena enforces MP and recovery below.
+    run.practiceStrike={at:now-run.offset+selected.impactMs,spiritId:selected.id}
     set('action','[ซ้อม] ประทับร่าง '+selected.nameTh+' · '+selected.buffSummaryTh)
-    run.active=selected.id
-    aura(selected)
-    updateStats()
-    renderPracticeSpirits()
-    return
+  } else {
+    const result=run.battle.castSpirit(selected.id,{now:now-run.offset,source})
+    if(!result.ok) {
+      if(result.reason==='mp') set('action','MP ไม่พอสำหรับอัญเชิญ · ใช้ 25 MP')
+      return
+    }
+    run.spiritVisualUntil=now+SPIRIT_CAST_MS
+    set('action','อัญเชิญ '+selected.nameTh)
   }
-  const result=run.battle.activateSpirit(selected.id)
-  if(result===false || result?.ok===false) return set('action',result?.messageTh || 'ยังอัญเชิญไม่ได้')
   audio.play(selected.id)
   effect(document.querySelector('.target'),selected.id,selected.nameTh,selected.color)
-  set('action','อัญเชิญ '+selected.nameTh)
   run.active=selected.id
   aura(selected)
   updateStats()
+  if(run.practice) renderPracticeSpirits()
 }
 $('channel').onclick=()=>{
   if(run?.practice) setDrill(spirit)
   cast.manualCast(spirit.id)
 }
-let hitTimer
 function attempt(e) {
   if(!run || run.pause) return
   if(e.spiritId && !e.spellId) {
+    if(e.upgrade) return
     if(run.practice) setDrill(spirits.find(s=>s.id===e.spiritId) || spirit)
-    return channel(e.spiritId)
+    return channel(e.spiritId,e.source)
   }
   const spell=SPELLS.find(s=>s.id===e.spellId)
   if(!spell) return
   if(run.practice) {
     const stats=computePlayerStats(profile.equipped,run.active || null)
     const crit=Math.random()<stats.critChance
-    const summonScale=spell.kind==='summon' ? stats.summonMult : 1
-    const rawDmg=spell.baseDamage>0 ? Math.round(spell.baseDamage*stats.atkMult*stats.dmgMult*summonScale*(e.empowered?2:1)*(crit?1.75:1)) : 0
     if(!e.upgrade) {
       run.history.push(spell.id)
       run.practiceCasts++
@@ -404,9 +405,6 @@ function attempt(e) {
     if(e.empowered) audio.play('empowered',{volume:0.9})
     if(crit) audio.play('crit',{volume:0.85})
     set('action','[ซ้อม] '+spell.nameTh+(e.empowered?' · อาคมสมบูรณ์ ×2':'')+(crit?' · คริติคอล':''))
-    set('hit',rawDmg>0?'−'+rawDmg:spell.nameTh)
-    clearTimeout(hitTimer)
-    hitTimer=setTimeout(()=>set('hit',''),650)
     effect(document.querySelector('.target'),spell.id,spell.nameTh,tones[spell.path],{empowered:!!e.empowered,crit,source:e.source})
     updateTelemetry(stats)
     return
@@ -416,7 +414,6 @@ function attempt(e) {
     set('action',result?.reason==='cooldown' ? 'รออีก '+Math.ceil(result.remainingMs/1000)+' วินาที' : 'MP ไม่พอ · ใช้เพ่งกสิณเพื่อฟื้นพลัง')
     return
   }
-  const damage=result.damage
   if(!result.upgraded) {
     run.history.push(spell.id)
     run.sources.add(spell.kind==='summon'?'summon':e.source==='speech'?'voice':e.source)
@@ -428,9 +425,6 @@ function attempt(e) {
   if(result.crit) audio.play('crit',{volume:0.85})
   if(result.interrupted) audio.play('parry',{volume:0.95})
   set('action',spell.nameTh+(e.empowered?' · ผสานพลัง':'')+(result.interrupted?' · หยุดการโจมตี':'')+(result.crit?' · คริติคอล':''))
-  set('hit',damage>0?'−'+Math.round(damage):spell.nameTh)
-  clearTimeout(hitTimer)
-  hitTimer=setTimeout(()=>set('hit',''),650)
   effect(document.querySelector('.target'),spell.id,spell.nameTh,tones[spell.path],{empowered:!!e.empowered,crit:!!result.crit,source:e.source})
   if(result.interrupted) effect(document.querySelector('.target'),'boss-parry','ปัดอาคม!',tones.white)
 }
@@ -531,6 +525,13 @@ function tick(now) {
   if(run.pause || now-run.last<48) return requestAnimationFrame(tick)
   run.last=now
   if(run.practice) {
+    if(run.practiceStrike && now-run.offset>=run.practiceStrike.at) {
+      const hit=run.practiceStrike
+      run.practiceStrike=null
+      run.history.push(hit.spiritId)
+      run.practiceCasts++
+      updateTelemetry()
+    }
     $('hpBar').style.transform='scaleX(1)'
     $('mpBar').style.transform='scaleX(1)'
     set('hp','HP ∞ (โหมดซ้อม)')
@@ -550,13 +551,20 @@ function tick(now) {
   }
   run.battle.tick(now-run.offset)
   const state=run.battle.getState()
-  const {player,boss}=state
+  const {player,boss,spiritHit}=state
   const victory=state.status==='victory'
+  if(spiritHit && run.lastSpiritHitAt!==spiritHit.at) {
+    run.lastSpiritHitAt=spiritHit.at
+    run.history.push(spiritHit.spiritId)
+    run.sources.add('summon')
+    if(victory) run.finishAfter=run.spiritVisualUntil
+  }
+  bar('boss','',boss.hp,boss.maxHp)
   if(victory || state.status==='defeat') {
+    if(victory && now<run.finishAfter) return requestAnimationFrame(tick)
     finish(victory,state,now-run.offset)
     return
   }
-  bar('boss','',boss.hp,boss.maxHp)
   bar('hp','HP ',player.hp,player.maxHp)
   bar('mp','MP ',player.mp,player.maxMp)
   const warning=boss.telegraph
@@ -595,6 +603,7 @@ function aura(s) {
 }
 function startSession({practice=false,keepDevices=false}={}) {
   if(!keepDevices && (!switchAccount() || run)) return
+  effect.cancelAll?.()
   const wasRunning=!!run
   const battle=new SaiyavetBattle({path,equippedRelics:profile.equipped})
   const start=performance.now()
@@ -616,7 +625,6 @@ function startSession({practice=false,keepDevices=false}={}) {
     resetVoiceMeter()
   }
   set('progress','แตะท่ามือเพื่อดูวิธีทำ')
-  set('hit','')
   all('[data-sign]').forEach(el=>el.classList.remove('lit'))
   cast.resetSeals()
   cast.setPath(path)
