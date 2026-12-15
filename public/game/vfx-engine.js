@@ -1,10 +1,15 @@
 import { icon } from './yantra-svg.js'
+import { createSpiritBattleEffects } from './spirit-battle-vfx.js'
+import { SPIRIT_CAST_MS, SPIRIT_MAP } from './engine/relics-and-combat.js'
 
 const motion = matchMedia('(prefers-reduced-motion: reduce)')
 const art = {
   'tua-mom': './assets/art/summon-tua-mom.png',
   'kwai-thanu': './assets/art/summon-kwai-thanu.png',
-  'suea-saming': './assets/art/spirit-suea-saming.png'
+  'suea-saming': './assets/art/spirit-suea-saming.webp',
+  naga: './assets/art/spirit-naga.webp',
+  'ling-lom': './assets/art/spirit-ling-lom.webp',
+  erawan: './assets/art/spirit-erawan.webp'
 }
 function sprite(path) {
   const img = new Image()
@@ -15,10 +20,19 @@ function sprite(path) {
 const TAU = Math.PI * 2
 const { sin, cos, min, max, pow } = Math
 const gold = '#ffbe39', ivory = '#fff5cb', violet = '#a575ff', ink = '#11091e'
-const scarlet = '#ff2541', flame = '#ff6617', jade = '#29ffc2', silver = '#d4f5ff'
+const scarlet = '#ff2541', flame = '#ff6617', silver = '#d4f5ff'
 const clamp = t => min(1, max(0, t))
 const out = t => 1 - pow(1 - clamp(t), 3)
 const noise = n => (sin(n * 78.233) * 43758.5453 % 1 + 1) % 1
+
+const spiritThemes = new Map([
+  ['naga', { light: '#56dfff', deep: '#073b50', trim: '#bdfaff', drift: -.10, power: 12 }],
+  ['garuda', { light: '#ff954d', deep: '#6b2019', trim: '#ffd76c', drift: .06, power: 11 }],
+  ['suea-saming', { light: '#52fac1', deep: '#104638', trim: '#ffcb6e', drift: -.07, power: 9 }],
+  ['ling-lom', { light: '#bfef79', deep: '#254438', trim: '#a7f4d8', drift: .19, power: 18 }],
+  ['erawan', { light: '#ac83ff', deep: '#29245d', trim: '#ede1ff', drift: -.03, power: 15 }]
+])
+const spiritRevealEnd = .25
 
 // Duration in ms, normalized impact cue, target displacement in CSS pixels.
 const cues = new Map([
@@ -30,27 +44,24 @@ const cues = new Map([
   ['an-choen-phithak', [930, .36, 6]],
   ['tua-mom', [1450, .54, 15]],
   ['kwai-thanu', [1550, .59, 16]],
-  ['naga', [1100, .27, 2]],
-  ['garuda', [970, .24, 6]],
-  ['suea-saming', [1120, .52, 9]],
-  ['ling-lom', [840, .22, 3]],
-  ['erawan', [1120, .28, 12]],
   ['boss-strike', [650, .18, 11]],
   ['boss-parry', [630, .09, 6]]
 ])
 
-export function createEffects(canvas) {
+export function createEffects(canvas, arenaCanvas) {
   const c = canvas.getContext('2d')
   if (!c) return () => {}
+  const arena = arenaCanvas?.getContext('2d')
+  const spiritBattle = createSpiritBattleEffects(c, arena)
   const sprites = new Map(Object.entries(art).map(([id, path]) => [id, sprite(path)]))
   const fallback = sprite('data:image/svg+xml,' + encodeURIComponent(icon('compass')
     .replace('<svg','<svg xmlns="http://www.w3.org/2000/svg" width="360" height="360"')
     .replace('currentColor','#F5C451')))
   const petal = new Path2D('M0 -18 Q-22 -51 0 -86 Q22 -51 0 -18Z M0 -40 L-4 -55 0 -71 4 -55Z')
   const finial = new Path2D('M-9 -86 Q0 -90 0 -108 Q0 -90 9 -86 L0 -79Z M0 -93 V-84')
-  const feather = new Path2D('M0 0 Q25 -18 99 -4 L76 0 L81 2 Q31 13 0 0Z M0 0 L83 -3')
   const queue = []
   let w, h, frame, timer, last = -Infinity
+  let arenaPainted = false
 
   // Local coordinates use a ward radius of 100. Keep the opacity envelope
   // outside individual passes so even clipped portraits fade with their cast.
@@ -106,15 +117,15 @@ export function createEffects(canvas) {
     ring(36, color, 3)
     c.restore()
   }
-  function bolt(x, y, dx, dy, color, seed) {
+  function bolt(x, y, dx, dy, color, seed, width = 4) {
     c.beginPath()
     c.moveTo(x, y)
     for (let i = 1; i <= 14; i++) {
       const j = i === 14 ? 0 : (noise(i + seed) - .5) * .13
       c.lineTo(x + dx * i / 14 - dy * j, y + dy * i / 14 + dx * j)
     }
-    stroke(color, 4)
-    stroke(ivory, 1)
+    stroke(color, width)
+    stroke(ivory, width / 4)
   }
   function pillar(x, height, width, color) {
     const g = c.createLinearGradient(x - width, 0, x + width, 0)
@@ -276,58 +287,40 @@ export function createEffects(canvas) {
       glow(0, 0, 128, violet, 1 - blast)
     }
   }
-  function wings(t, height) {
-    const spread = out(t * 4)
-    for (const side of [-1, 1]) {
+  function samingRend(t, theme) {
+    const impact = max(0, 1 - Math.abs(t - .25) * 4)
+    glow(0, -10, 151, theme.light, impact * .6)
+    for (let i = 0; i < 4; i++) {
+      const age = (t - i * .075) / .57
+      if (age <= 0 || age >= 1) continue
+      const sweep = out(age * 3.15), edge = 154 * (2 * sweep - 1)
       c.save()
-      c.scale(side * spread, spread)
-      c.rotate(.18 - spread * .43)
-      for (let i = 0; i < 10; i++) {
-        c.save()
-        c.rotate(i * .096 - .47)
-        c.scale(1.72 - i * .095, .84)
-        c.fillStyle = '#ff85274d'
-        c.fill(feather)
-        stroke(i % 2 ? gold : ivory, 1.35, feather)
-        c.restore()
-      }
-      c.restore()
-      if (t > .15 && t < .48) bolt(side * 146, -height, -side * 91, height - 33, gold, Math.floor(t * 18))
-    }
-    for (let i = 0; i < 15; i++) {
-      c.save()
-      c.translate(138 * sin(i * 9) + 12 * sin(t * 7 + i), -110 + (i * 47 + t * 172) % 224)
-      c.rotate(i + t * 4)
-      c.scale(.19, .29)
-      stroke(gold, 4, feather)
-      c.restore()
-    }
-    glow(0, 0, 74, gold)
-  }
-  function vortex(t, serpent) {
-    const n = serpent ? 5 : 11
-    for (let i = 0; i < n; i++) {
-      const u = (t * (serpent ? .92 : 1.8) + i / n) % 1
-      const y = 93 - 196 * u, r = serpent ? 72 + 18 * sin(u * 9) : 32 + 89 * u
-      const a = t * (serpent ? 8 : 22) + i * 2.3
-      c.save()
-      c.globalAlpha *= sin(u * Math.PI)
-      if (serpent) {
-        glow(0, y, r, '#00cba6', .23)
-        ring(r, '#136e69', 10, 30, y, a, 5)
-        ring(r, jade, 2, 34, y, a, 5)
-        c.setLineDash([2, 5])
-        ring(r, gold, 3, 30, y, a, 5)
-        c.setLineDash([])
-        glow(r * cos(a), y + 30 * sin(a), 17, jade)
-      } else {
-        c.rotate(-.26)
-        ring(r, i % 3 ? jade : gold, 3, r * .34, y, a, 3.9)
-        ring(r + 6, ivory, 1, r * .34, y, a, 2)
-      }
+      c.globalAlpha *= min(1, (1 - age) * 2.7)
+      c.rotate(i === 3 ? -.84 : .83 + i * .10)
+      c.translate(0, (i - 1) * 20)
+      const inkTrail = c.createLinearGradient(-125, 0, max(-124, edge), 0)
+      inkTrail.addColorStop(0, '#11201f00')
+      inkTrail.addColorStop(.47, '#143831ca')
+      inkTrail.addColorStop(.85, i === 3 ? '#b85b259a' : '#31956b95')
+      inkTrail.addColorStop(1, '#ffdc9bdd')
+      c.beginPath()
+      c.moveTo(-174, -1)
+      c.bezierCurveTo(edge - 95, -48 * sweep, edge - 19, -27 * sweep, edge, -2)
+      c.quadraticCurveTo(edge - 48, 15 * sweep, -174, -1)
+      c.fillStyle = inkTrail
+      c.fill()
+      stroke(i === 3 ? '#ffb764' : '#77ebc2', 1.9)
       c.restore()
     }
-    waves(t, serpent ? jade : gold, .21, 63)
+    c.save()
+    c.rotate(-.20)
+    claws(t * 1.18 + .04, 176, theme.light, theme.trim)
+    c.rotate(-1.55)
+    c.globalAlpha *= .85
+    claws((t - .22) * 1.3, 163, theme.trim, ivory)
+    c.restore()
+    waves(t * 1.8 - .30, theme.light, .31, 64)
+    sparks(t * 1.34 - .18, 79, flame)
   }
   function arrows(t, height) {
     for (let i = 0; i < 16; i++) {
@@ -372,20 +365,87 @@ export function createEffects(canvas) {
     c.fillStyle = ivory
     c.fillText(text, x, y, limit)
   }
+  function spiritPortrait(f, u, { left = 0, top = 0, width = w, height = h } = {}) {
+    const { light, deep, trim, drift } = f.theme
+    const s = min(width, height)
+    const open = min(out(u * 10), out((1 - u) * 8))
+    const size = min(width * .97, height * .82, 720)
+    const half = min(size * .38, height * .34) * open
+    const slope = min(.067, height / width * .19)
+    const pic = sprites.get(f.id)
+    const image = pic.naturalWidth ? pic : fallback
+    c.save()
+    c.globalAlpha *= open
+    c.beginPath()
+    c.rect(left, top, width, height)
+    c.clip()
+    c.fillStyle = '#04030bab'
+    c.fillRect(left, top, width, height)
+    c.translate(left + width / 2, top + height / 2)
+    c.transform(1, -slope, 0, 1, 0, 0)
+    const sky = c.createLinearGradient(-width / 2, 0, width / 2, 0)
+    sky.addColorStop(0, ink)
+    sky.addColorStop(.5, deep)
+    sky.addColorStop(1, ink)
+    c.fillStyle = sky
+    c.fillRect(-width / 2, -half, width, half * 2)
+    for (const side of [-1, 1]) {
+      c.fillStyle = trim
+      c.fillRect(-width / 2, side * half, width, 1.5)
+      c.fillStyle = light + '70'
+      c.fillRect(-width / 2, side * (half + 5), width, 2)
+    }
+    c.beginPath()
+    c.rect(-width / 2, -half, width, half * 2)
+    c.clip()
+    c.save()
+    c.globalCompositeOperation = 'screen'
+    c.beginPath()
+    for (let i = 0; i < 35; i++) {
+      const x = width * ((noise(i + 149) + u * .7 * (1 + i % 3)) % 1 - .65)
+      const y = half * (noise(i + 80) * 2 - 1)
+      c.moveTo(x, y)
+      c.lineTo(x + width * .15 * noise(i + 20), y)
+    }
+    stroke(light + '58', 1.4)
+    c.restore()
+    c.transform(1, slope, 0, 1, 0, 0)
+    const lift = size * (f.id === 'suea-saming' ? -.02 : -.065)
+    glow(0, lift, size * .52, light, .39)
+    c.save()
+    c.globalAlpha *= .6
+    c.translate(0, lift)
+    wheel(size * .0035, -.22 + u * .52, trim, 16)
+    c.restore()
+    if (image.naturalWidth) {
+      const aspect = image.naturalWidth / image.naturalHeight
+      const extent = size * (.88 + .11 * out(u * 2))
+      const width = extent * min(1, aspect), height = extent * min(1, 1 / aspect)
+      const x = s * (drift * (u - .4) - .27 * pow(1 - u, 7))
+      c.drawImage(image, x - width / 2, lift - height / 2, width, height)
+    }
+    const shade = c.createLinearGradient(0, half * .32, 0, half)
+    shade.addColorStop(0, 'transparent')
+    shade.addColorStop(1, ink)
+    c.fillStyle = shade
+    c.fillRect(-width / 2, half * .32, width, half)
+    caption(f.label, 0, half * .72, max(19, min(56, s * .066)), width * .86)
+    c.restore()
+  }
   function cutIn(f, t) {
     const u = t / .56
     if (u >= 1) return
-    const bull = f.id === 'kwai-thanu', tiger = f.id === 'suea-saming'
+    const bull = f.id === 'kwai-thanu'
     const s = min(w, h), open = min(out(u * 6), out((1 - u) * 6))
-    const half = s * (tiger ? .24 : .31) * open
+    const half = s * .31 * open
     const slope = min(.105, h / w * .22)
-    const accent = bull ? scarlet : tiger ? jade : violet
+    const accent = bull ? scarlet : violet
     c.save()
     c.translate(w / 2, h / 2)
     c.transform(1, -slope, 0, 1, 0, 0)
     const sky = c.createLinearGradient(0, -half, 0, half)
     sky.addColorStop(0, ink)
-    sky.addColorStop(.62, bull ? '#a61b13' : tiger ? '#005449' : '#452276')
+    sky.addColorStop(.62, bull ? '#a61b13' : '#452276')
     sky.addColorStop(.86, bull ? '#ff8831' : ink)
     sky.addColorStop(1, ink)
     c.fillStyle = sky
@@ -410,7 +470,7 @@ export function createEffects(canvas) {
     stroke(bull ? '#ffb53c88' : '#e5c2ff55', 1.4)
     c.transform(1, slope, 0, 1, 0, 0)
     glow(0, 0, s * .38, accent, .55)
-    if (!bull && !tiger) wheel(s * .0047, u * 1.9, gold, 16)
+    if (!bull) wheel(s * .0047, u * 1.9, gold, 16)
     const pic = sprites.get(f.id)
     const image = pic.naturalWidth ? pic : fallback
     const d = s * (.63 + u * .19)
@@ -420,9 +480,10 @@ export function createEffects(canvas) {
     caption(f.label, 0, half * .71, max(24, s * .061), w * .85)
     c.restore()
   }
-  function drawMove(f, t) {
+  function drawMove(f, t, aftermath) {
     const height = f.y / f.unit + 15
     const impact = t - f.hit
+    if (f.theme && aftermath <= 0) return
     switch (f.id) {
       case 'phaeng-kasin':
         pillar(0, height * out(t * 3), 36 * sin(Math.PI * t), gold)
@@ -475,28 +536,12 @@ export function createEffects(canvas) {
         sparks((t - .45) * 1.8, 72, gold, true)
         break
       case 'naga':
-      case 'ling-lom':
-        vortex(t, f.id === 'naga')
-        break
       case 'garuda':
-        wings(t, height)
+      case 'ling-lom':
+      case 'erawan':
         break
       case 'suea-saming':
-        claws((t - .4) * 1.27, 149, jade, gold)
-        sparks((t - .44) * 1.76, 60, flame)
-        break
-      case 'erawan':
-        for (let i = -1; i <= 1; i++) {
-          const x = i * 66
-          const y = 52 - (height + 52) * (1 - out(t / f.hit))
-          c.save()
-          c.translate(x, y)
-          pillar(0, height + y, 21, '#534fff')
-          bolt(0, -height - y, 0, height + y, silver, i * 20 + Math.floor(t * 20))
-          c.restore()
-        }
-        waves(impact * 1.4, silver, .34, 71)
-        waves(impact * 1.1, '#796aff', .53, 71)
+        samingRend(aftermath, f.theme)
         break
       case 'boss-strike':
         c.save()
@@ -516,21 +561,32 @@ export function createEffects(canvas) {
         sparks(t, 35, f.color)
     }
   }
+  function arenaBounds(target) {
+    const { left, top, right, bottom } = target.getBoundingClientRect()
+    const x = max(0, left + 2), y = max(0, top + 2)
+    const width = min(w, right - 2) - x, height = min(h, bottom - 2) - y
+    if (width > 1 && height > 1) return { left: x, top: y, width, height }
+  }
   function draw(f, now) {
     const t = clamp((now - f.start) / f.duration)
+    const hasPortrait = f.theme && f.id !== 'garuda'
+    const aftermath = hasPortrait ? (t - spiritRevealEnd) / (1 - spiritRevealEnd) : t
     const impact = t - f.hit
     const pulse = max(0, 1 - Math.abs(impact) * 6)
+    const bounds = f.id === 'erawan' ? arenaBounds(f.target) : undefined
+    if (f.id === 'erawan' && !bounds) return
     if (impact >= 0 && !f.struck) {
       f.struck = true
       const force = f.power + (f.empowered ? 5 : 0)
-      if (impact < .2 && f.target.animate) {
-        f.shake = f.target.animate([0, 1, -.82, .6, -.37, .17, 0].map((x, i) => ({
+      const subject = f.theme ? f.target.querySelector('.demon') : f.target
+      if (impact < .2 && subject?.animate) {
+        f.shake = subject.animate([0, 1, -.82, .6, -.37, .17, 0].map((x, i) => ({
           translate: (x * force) + 'px ' + (x * force * sin(i * 4) * .7) + 'px'
         })), { duration: 130 + force * 10 })
       }
     }
     c.save()
-    c.globalAlpha = min(1, t * 15, (1 - t) * 4)
+    c.globalAlpha = min(1, t * (f.theme ? 36 : 15), (1 - t) * 4)
     if (f.id === 'boss-strike') {
       const edge = c.createRadialGradient(w/2, h/2, 0, w/2, h/2, max(w,h) * .56)
       edge.addColorStop(0, 'transparent')
@@ -541,12 +597,15 @@ export function createEffects(canvas) {
       c.fillRect(0, 0, w, h)
       c.restore()
     }
+    if (f.theme && (aftermath > 0 || f.id === 'erawan')) {
+      arenaPainted = spiritBattle.draw(f, aftermath, w, h, c.globalAlpha, impact, bounds) || arenaPainted
+    }
     c.save()
     c.translate(f.x, f.y)
     c.scale(f.unit, f.unit)
     c.globalCompositeOperation = 'lighter'
-    drawMove(f, t)
-    if (pulse) {
+    drawMove(f, t, aftermath)
+    if (pulse && (!f.theme || f.id === 'suea-saming' && aftermath > 0)) {
       glow(0, 0, f.empowered ? 111 : 49, f.empowered ? gold : f.color, pulse)
       if (f.crit) flare(165 * pulse, 24, ivory, -.15)
     }
@@ -566,7 +625,8 @@ export function createEffects(canvas) {
       sparks(impact / (1 - f.hit), 76, gold)
     }
     c.restore()
-    if (sprites.has(f.id)) cutIn(f, t)
+    if (hasPortrait && t < spiritRevealEnd) spiritPortrait(f, t / spiritRevealEnd, bounds)
+    if (!f.theme && sprites.has(f.id)) cutIn(f, t)
     if (f.empowered && impact >= 0) {
       const size = max(20, min(38, f.unit * 19))
       caption('อาคมสมบูรณ์ ×2', w / 2, max(size, f.y - 82 * f.unit), size, w * .9)
@@ -576,6 +636,14 @@ export function createEffects(canvas) {
 
   function clear() {
     c.clearRect(0, 0, w, h)
+    if (arenaPainted) arena.clearRect(0, 0, w, h)
+    arenaPainted = false
+  }
+  function cancelAll() {
+    clearTimeout(timer)
+    for (const cast of queue) cast.shake?.cancel()
+    queue.length = 0
+    clear()
   }
   function paint(now) {
     frame = 0
@@ -601,15 +669,18 @@ export function createEffects(canvas) {
   }
   function restart() {
     cancelAnimationFrame(frame)
-    clearTimeout(timer)
-    for (const cast of queue) cast.shake?.cancel()
-    queue.length = 0
+    cancelAll()
     w = innerWidth
     h = innerHeight
     const scale = min(2, devicePixelRatio, Math.sqrt(4000000 / (w * h)))
-    canvas.width = Math.ceil(w * scale)
-    canvas.height = Math.ceil(h * scale)
-    c.setTransform(scale, 0, 0, scale, 0, 0)
+    for (const layer of [c, arena]) {
+      if (!layer) continue
+      const layerScale = layer === arena ? min(scale, 1.5) : scale
+      layer.canvas.width = Math.ceil(w * layerScale)
+      layer.canvas.height = Math.ceil(h * layerScale)
+      layer.setTransform(layerScale, 0, 0, layerScale, 0, 0)
+    }
+    arenaPainted = false
     if (!document.hidden && !motion.matches) frame = requestAnimationFrame(paint)
   }
   addEventListener('resize', restart)
@@ -617,14 +688,33 @@ export function createEffects(canvas) {
   motion.addEventListener('change', restart)
   restart()
 
-  return (target, id, label, color = '#F5C451', opts = {}) => {
+  function play(target, id, label, color = '#F5C451', opts = {}) {
     if (!target || document.hidden) return
     const rect = target.getBoundingClientRect()
-    const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2
+    if (opts.bossStrike && id !== 'boss-parry') id = 'boss-strike'
+    const theme = spiritThemes.get(id)
+    let x = rect.left + rect.width / 2, y = rect.top + rect.height / 2
+    if (theme && (rect.bottom < 0 || rect.top > h)) {
+      // In practice, the HUD may be visible while the arena target is below the fold.
+      x = min(w * .75, max(w * .25, x))
+      y = min(h * .68, max(h * .29, y))
+    }
     const unit = min(w * .0036, h * .0032, max(.82, rect.height * .0046), 2.8)
     if (motion.matches) {
       clearTimeout(timer)
       clear()
+      if (theme) {
+        if (id === 'garuda') {
+          arenaPainted = spiritBattle.draw({ id, x, y, unit, theme }, .59, w, h, .9, .04)
+          caption(label, w / 2, h * .71, max(24, min(w, h) * .056), w * .86)
+        } else {
+          const bounds = id === 'erawan' ? arenaBounds(target) : undefined
+          if (bounds) arenaPainted = spiritBattle.draw({ id, x, y, unit, theme }, 0, w, h, .76, -.2, bounds)
+          if (id !== 'erawan' || bounds) spiritPortrait({ id, label, theme }, .4, bounds)
+        }
+        timer = setTimeout(clear, SPIRIT_CAST_MS)
+        return
+      }
       c.save()
       c.translate(x, y)
       c.scale(unit, unit)
@@ -635,12 +725,19 @@ export function createEffects(canvas) {
       timer = setTimeout(clear, 360)
       return
     }
-    if (opts.bossStrike && id !== 'boss-parry') id = 'boss-strike'
-    const [duration, hit, power] = cues.get(id) || [640, .15, 3]
+    if (theme) {
+      for (let i = queue.length - 1; i >= 0; i--) {
+        if (queue[i].theme) queue.splice(i, 1)[0].shake?.cancel()
+      }
+    }
+    const [duration, hit, power] = theme
+      ? [SPIRIT_CAST_MS, SPIRIT_MAP[id].impactMs / SPIRIT_CAST_MS, theme.power]
+      : cues.get(id) || [640, .15, 3]
     if (queue.length >= 8) queue.shift().shake?.cancel()
-    queue.push({ target, id, label, color, x, y, unit, duration, hit, power,
+    queue.push({ target, id, label, color, x, y, unit, duration, hit, power, theme,
       empowered: opts.empowered, crit: opts.crit, start: performance.now() })
   }
+  return Object.assign(play, { cancelAll })
 }
 
 // Key the uniform night backdrop only where it connects to the portrait edge.

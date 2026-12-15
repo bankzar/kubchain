@@ -13,6 +13,7 @@
 </head>
 <body>
   <div class="arena"></div>
+  <canvas id="arena-effects" aria-hidden="true"></canvas>
   <canvas id="effects" aria-hidden="true"></canvas>
   <header>
     <div class="brand"><i data-icon="compass"></i> SAIYAVET</div>
@@ -87,7 +88,7 @@
           <div class="preview">
             <video id="camera" autoplay muted playsinline></video>
             <div id="aura"></div>
-            <img id="tiger" src="./assets/art/spirit-suea-saming.png" alt="" hidden>
+            <img id="tiger" src="./assets/art/spirit-suea-saming.webp" alt="" hidden>
           </div>
           <div class="devices">
             <button id="camBtn" aria-pressed="false"><i data-icon="camera"></i>กล้อง</button>
@@ -120,7 +121,6 @@
         </aside>
         <div class="target">
           <div class="demon"></div>
-          <output id="hit"></output>
         </div>
         <aside class="panel player">
           <h3 id="school"></h3>

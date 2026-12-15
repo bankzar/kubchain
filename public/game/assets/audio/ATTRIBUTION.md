@@ -1,6 +1,6 @@
 # Audio Attribution — ไสยเวทย์ (SAIYAVET)
 
-All 22 sound effects in this directory were mixed, pitch-shaped, layered, and peak-limited with FFmpeg from **CC0 1.0 Universal (Public Domain)** sources hosted on [OpenGameArt.org](https://opengameart.org/):
+The five `spirit-*-climax.mp3` cues layer original synthesis with the corresponding earlier CC0 spirit sounds. The remaining sound effects were mixed and mastered with FFmpeg from **CC0 1.0 Universal (Public Domain)** sources hosted on [OpenGameArt.org](https://opengameart.org/):
 
 - [80 CC0 RPG SFX](https://opengameart.org/content/80-cc0-rpg-sfx) — License: CC0 1.0 (blades, chains, spell bursts, fire spells, creature roars, gems)
 - [80 CC0 creature SFX](https://opengameart.org/content/80-cc0-creature-sfx) — License: CC0 1.0 (roars, monsters)

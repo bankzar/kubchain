@@ -10,6 +10,7 @@ export const EMPOWER_GRACE_MS = 150;
 export const STARTING_TABA = 160;
 export const SPIRIT_COST_MP = 25;
 export const SPIRIT_DURATION_MS = 20000;
+export const SPIRIT_CAST_MS = 1120;
 export const MAX_SHADOW = 100;
 export const MP_REGEN_PER_SEC = 5;
 export const SHADOW_DECAY_PER_SEC = 0.6;
@@ -93,6 +94,7 @@ const spirit = (data) => Object.freeze({ ...data, sealSeq: Object.freeze([...dat
 export const CHANNEL_SPIRITS = Object.freeze([
   spirit({
     id: 'naga', nameTh: 'พญานาค', nameEn: 'Naga King', color: '#3fb8a6',
+    damage: 42, impactMs: 670,
     buffSummaryTh: 'ป้องกัน +15% · ลดเงามืดที่รับ 20%',
     chantTh: 'พญานาค', chantEn: 'Naga',
     sealSeq: ['lotus', 'fang', 'fang'],
@@ -101,6 +103,7 @@ export const CHANNEL_SPIRITS = Object.freeze([
   }),
   spirit({
     id: 'garuda', nameTh: 'พญาครุฑ', nameEn: 'Garuda King', color: '#e3a935',
+    damage: 56, impactMs: 650,
     buffSummaryTh: 'พลังโจมตี +20% · คริติคอล +5%',
     chantTh: 'พญาครุฑ', chantEn: 'Garuda',
     sealSeq: ['wing', 'lotus', 'wing'],
@@ -109,6 +112,7 @@ export const CHANNEL_SPIRITS = Object.freeze([
   }),
   spirit({
     id: 'suea-saming', nameTh: 'เสือสมิง', nameEn: 'Saming Tiger', color: '#d9732a',
+    damage: 48, impactMs: 570,
     buffSummaryTh: 'ความเสียหาย +10% · คริติคอล +15%',
     chantTh: 'เสือสมิง', chantEn: 'Saming',
     sealSeq: ['fang', 'wing', 'wing'],
@@ -117,6 +121,7 @@ export const CHANNEL_SPIRITS = Object.freeze([
   }),
   spirit({
     id: 'ling-lom', nameTh: 'ลิงลม', nameEn: 'Wind Monkey', color: '#8fb85a',
+    damage: 44, impactMs: 705,
     buffSummaryTh: 'ร่ายง่ายขึ้น (เสียง −0.05 · ท่ามือ −0.04) · MP สูงสุด +10',
     chantTh: 'ลิงลม', chantEn: 'Ling Lom',
     sealSeq: ['wing', 'lotus', 'lotus'],
@@ -125,6 +130,7 @@ export const CHANNEL_SPIRITS = Object.freeze([
   }),
   spirit({
     id: 'erawan', nameTh: 'ช้างเอราวัณ', nameEn: 'Erawan Elephant', color: '#9aa7ff',
+    damage: 56, impactMs: 630,
     buffSummaryTh: 'พลังชีวิตสูงสุด +40 · พลังอัญเชิญ +25%',
     chantTh: 'ช้างเอราวัณ', chantEn: 'Erawan',
     sealSeq: ['lotus', 'fang', 'lotus'],
@@ -135,6 +141,7 @@ export const CHANNEL_SPIRITS = Object.freeze([
 
 export const SPIRIT_MAP = Object.freeze(Object.fromEntries(CHANNEL_SPIRITS.map((s) => [s.id, s])));
 export const getSpirit = (id) => SPIRIT_MAP[id] || null;
+export const spiritStrikeDamage = (spirit, stats) => Math.round(spirit.damage * stats.summonMult * stats.dmgMult);
 
 /* ─────────────────────────────── spells ─────────────────────────────── */
 
@@ -310,6 +317,9 @@ export class SaiyavetBattle {
     this.status = 'idle';
     this.activeSpirit = this.boundSpiritId;
     this.spiritUntil = this.boundSpiritId ? Infinity : 0;
+    this.spiritReadyAt = 0;
+    this.pendingSpiritStrike = null;
+    this.lastSpiritHit = null;
     this.stats = computePlayerStats(this.equippedRelics, this.activeSpirit);
     this.hp = this.stats.maxHp;
     this.mp = this.stats.maxMp;
@@ -380,26 +390,42 @@ export class SaiyavetBattle {
   }
 
   activateSpirit(spiritId, now) {
+    return this._activateSpirit(spiritId, now);
+  }
+
+  castSpirit(spiritId, { now, source = 'manual' } = {}) {
+    return this._activateSpirit(spiritId, now, source);
+  }
+
+  _activateSpirit(spiritId, now, attackSource) {
     const found = SPIRIT_MAP[spiritId];
     if (!found) return { ok: false, reason: 'unknown' };
     if (this.status !== 'active') return { ok: false, reason: 'inactive' };
     this._advance(now);
     if (this.status !== 'active') return { ok: false, reason: 'inactive' };
     const at = this.now;
-    if (this.activeSpirit === spiritId) {
+    const refreshed = this.activeSpirit === spiritId;
+    if (refreshed && attackSource === undefined) {
       // Re-chanting the same spirit refreshes it for free.
       this.spiritUntil = at + SPIRIT_DURATION_MS;
       this._log('spirit-refresh', { spiritId });
       return { ok: true, spiritId, refreshed: true, mpSpent: 0, until: this.spiritUntil };
+    }
+    if (attackSource !== undefined && at < this.spiritReadyAt) {
+      return { ok: false, reason: 'cooldown', remainingMs: this.spiritReadyAt - at };
     }
     if (this.mp < SPIRIT_COST_MP) return { ok: false, reason: 'mp', cost: SPIRIT_COST_MP };
     this.mp -= SPIRIT_COST_MP;
     this.activeSpirit = spiritId;
     this.spiritUntil = at + SPIRIT_DURATION_MS;
     this._restat();
-    this.taba += TABA_SPIRIT;
-    this._log('spirit', { spiritId });
-    return { ok: true, spiritId, refreshed: false, mpSpent: SPIRIT_COST_MP, until: this.spiritUntil };
+    if (!refreshed) this.taba += TABA_SPIRIT;
+    this._log(refreshed ? 'spirit-refresh' : 'spirit', { spiritId });
+    if (attackSource !== undefined) {
+      this.spiritReadyAt = at + SPIRIT_CAST_MS;
+      this.pendingSpiritStrike = { spiritId, at: at + found.impactMs, damage: spiritStrikeDamage(found, this.stats), source: attackSource };
+    }
+    return { ok: true, spiritId, refreshed, mpSpent: SPIRIT_COST_MP, until: this.spiritUntil };
   }
 
   /* ── time ── */
@@ -416,7 +442,28 @@ export class SaiyavetBattle {
     if (this.status !== 'active') return;
     if (!this.clockStarted) this._startClock(Number.isFinite(now) ? now : 0);
     const target = Number.isFinite(now) ? Math.max(now, this.now) : this.now;
+    const strike = this.pendingSpiritStrike;
+    if (strike && strike.at <= target) {
+      this.pendingSpiritStrike = null;
+      this._advanceTo(strike.at);
+      if (this.status !== 'active') return;
+      this._resolveSpiritStrike(strike);
+    }
+    if (this.status === 'active') this._advanceTo(target);
+  }
 
+  _resolveSpiritStrike(strike) {
+    const spirit = SPIRIT_MAP[strike.spiritId];
+    const damage = Math.min(this.bossHp, strike.damage);
+    this.bossHp -= damage;
+    this.castCount++;
+    this.sealMask |= spirit.sealSeq.reduce((mask, seal) => mask | sealBit(seal), 0);
+    if (!this.chantIds.includes(spirit.id)) this.chantIds.push(spirit.id);
+    this.lastSpiritHit = this._log('spirit-hit', { spiritId: spirit.id, damage, source: strike.source });
+    this._afterHit(damage);
+  }
+
+  _advanceTo(target) {
     // Boss schedule is resolved at its own timestamps (strikes may be older than `target`).
     while (this.status === 'active' && target >= this.nextAttackAt) {
       this.now = Math.max(this.now, this.nextAttackAt - TELEGRAPH_MS);
@@ -629,6 +676,7 @@ export class SaiyavetBattle {
         dialogue: this.dialogue,
         nextAttackAt: this.nextAttackAt,
       },
+      spiritHit: this.lastSpiritHit ? { ...this.lastSpiritHit } : null,
       yantraSeedInputs: {
         path: this.path,
         castCount: this.castCount,

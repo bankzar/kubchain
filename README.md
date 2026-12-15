@@ -19,7 +19,7 @@
 
 | อัญเชิญ: ตัวมอม (Tua Mom) | อัญเชิญ: ควายธนู (Kwai Thanu) | จิตประทับร่าง: เสือสมิง (Saming) |
 | :---: | :---: | :---: |
-| ![Tua Mom](./public/game/assets/art/summon-tua-mom.png) | ![Kwai Thanu](./public/game/assets/art/summon-kwai-thanu.png) | ![Suea Saming](./public/game/assets/art/spirit-suea-saming.png) |
+| ![Tua Mom](./public/game/assets/art/summon-tua-mom.png) | ![Kwai Thanu](./public/game/assets/art/summon-kwai-thanu.png) | ![Suea Saming](./public/game/assets/art/spirit-suea-saming.webp) |
 
 | มีดหมออาคม (`meed-mor`) | ตะกรุดมหาอุด (`takrud`) | ลูกสะกดจิตนิ่ง (`luk-sakod`) | เขี้ยวเสือสมิง (`khiao-suea`) |
 | :---: | :---: | :---: | :---: |
@@ -83,6 +83,8 @@
 
 ### 3. คาถาเชิญประทับร่าง (5 Channeling Spirits · 25 MP · 20 วินาที)
 
+การอัญเชิญใช้ 25 MP เพื่อเปิดบัฟพร้อมโจมตีหนึ่งครั้ง ดาเมจเกิดเมื่อพลังพุ่งเข้าชนและเพิ่มตามค่าส่งเสริมการอัญเชิญและความเสียหาย ลานฝึกใช้ลองเอฟเฟกต์และเสียงได้โดยไม่ใช้ MP
+
 | ID | วิญญาณผู้พิทักษ์ | English | มุทรา (`sealSeq`) | บัฟประทับร่าง |
 |---|---|---|---|---|
 | `naga` | **พญานาค** | Naga King | `lotus → fang → fang` | ป้องกัน **+15%** · ลดเงามืดที่รับ **−20%** |
@@ -98,8 +100,8 @@
 - **15 Bespoke Canvas 2D VFX (`public/game/vfx-engine.js`)**:
   - Multi-layer 8-effect queue, screen shake, compass fallback, และรองรับ `prefers-reduced-motion`
   - ออกแบบเฉพาะแต่ละท่า: วงกสิณดอกบัว, เกราะหกเหลี่ยม, คมมีดอาคม, โซ่เงา, คลื่นสองภพซูเปอร์โนวา, เสาพิทักษ์, คัตอินล้อหมุนและกรงเล็บ `ตัวมอม`, คัตอินเพลิงและห่าลูกธนู 16 ดอก `ควายธนู`, ออร่า 5 จิตประทับร่าง, ท่าฟาด/ปัดป้องบอส, มงกุฎสายฟ้า Empowered และแฟลช Crit
-- **22 Mastered CC0 SFX + Web Audio Engine (`public/game/audio.js`)**:
-  - ไฟล์เสียง `.mp3` 22 เสียงใน `public/game/assets/audio/` (15 ท่า/วิญญาณ + `empowered`, `crit`, `seal-tick`, `boss-telegraph`, `boss-hit`, `parry`, `relic-forge`, `victory`, `defeat`) มิกซ์และจำกัดพีคด้วย FFmpeg จากไฟล์ **CC0 1.0 Public Domain** บน OpenGameArt
+- **22 Sound Effects + Web Audio Engine (`public/game/audio.js`)**:
+  - เสียงคาถาส่วนใหญ่มิกซ์และจำกัดพีคด้วย FFmpeg จากไฟล์ **CC0 1.0 Public Domain** บน OpenGameArt ส่วนเสียงจิตอัญเชิญทั้งห้าสังเคราะห์ให้ตรงกับจังหวะปะทะในเกม
   - ดูรายละเอียดที่มาเสียงทั้งหมดได้ที่ [public/game/assets/audio/ATTRIBUTION.md](./public/game/assets/audio/ATTRIBUTION.md)
   - มี Audio Limiter, Voice Cap (`8` เสียง), Mute Toggle (`#muteBtn`), Synth Fallback และ auto-duck เหลือ 28% เมื่อระบบตรวจจับเสียงพูด
 
@@ -140,6 +142,7 @@ public/game/                Frontend (served at / by Node server)
   web3-kub.js               Zero-dep EIP-6963 wallet discovery, legacy TXs, USDT approve-0 flow & receipt backoff
   web3-solana.js            Phantom / Solflare Memo v2 cross-chain seal & Solscan QR proof generator
   vfx-engine.js             15 bespoke layered Canvas 2D spell, spirit & summon cut-in VFX
+  spirit-battle-vfx.js      Full-arena elemental cut-ins & projectile bursts for all 5 spirits
   audio.js                  Web Audio SFX engine (voice limiter, 28% mic ducking, mute, synth fallback)
   yantra-svg.js             Geometric yantra SVG renderer & deterministic QR code generator
   engine/
@@ -151,8 +154,8 @@ public/game/                Frontend (served at / by Node server)
     mic-gate.js             Adaptive hall noise-gate controller
     mic-worklet.js          AudioWorklet processor (`saiyavet-mic-gate`)
   assets/
-    art/                    10 original PNG artworks (16:9 cover, arena, boss, 2 summons, 1 spirit, 4 relics)
-    audio/                  22 mastered CC0 .mp3 SFX + ATTRIBUTION.md
+    art/                    10 PNG key/relic/arena artworks + 5 `.webp` spirits & `effects/*.webp` overlays
+    audio/                  33 mastered CC0 `.mp3` SFX (22 base + 11 spirit climax/impact cues) + ATTRIBUTION.md
   vendor/                   MediaPipe Tasks Vision local ESM & WASM binaries
   models/                   `hand_landmarker.task` local hand landmark model
 server/                     Zero-dependency Node 22+ HTTP server + API
@@ -169,21 +172,23 @@ api/saiyavet/
 vercel.json                 Vercel static `public/game` + API bundle + camera/mic Permissions-Policy
 design-system/saiyavet/     Design system MASTER guide, CSS tokens & JSON tokens
 tests/
-  engine.test.mjs           56 unit/simulation tests (mudra, speech, CastController, combat, compliance)
-  api.test.mjs              48 API, crypto, safety-filter, istanbul EVM, USDT & Vercel tests (Total: 104 tests)
+  engine.test.mjs           58 unit/simulation tests (mudra, speech, CastController, combat, compliance)
+  api.test.mjs              48 API, crypto, safety-filter, istanbul EVM, USDT & Vercel tests (Total: 106 tests)
 ```
 
 ---
 
 ## Quick Start · วิธีรันและทดสอบ
 
-**Requirements:** Node.js `>= 22` (Zero npm dependencies required to run or test!) · Chrome / Edge 135+ Desktop recommended for live processed-mic speech recognition + webcam hand tracking (keyboard keys `1–8` and clickable spell cards work in any modern browser).
+**Requirements:** Node.js `>= 22` (no npm dependencies to install) · Chrome / Edge 135+ Desktop recommended for live processed-mic speech recognition + webcam hand tracking (keyboard keys `1–8` and clickable spell cards work in any modern browser). The hand-tracking model and MediaPipe runtime are already included under `public/game/`; no separate model download is needed.
 
 ```powershell
 cd D:\naruto\saiyavet
 npm run dev                  # starts http://localhost:4199 (or: node server/index.mjs)
-npm test                     # runs all 104 tests across tests/engine.test.mjs & tests/api.test.mjs
+npm test                     # runs all 106 tests across tests/engine.test.mjs & tests/api.test.mjs
 ```
+
+Open [http://localhost:4199](http://localhost:4199) in a browser. Allow camera and microphone access for hand and voice casting; the on-screen spell cards and keyboard keys `1–8` work as fallbacks. Run `npm test` to execute the optional test suite.
 
 With no keys configured, the server runs in **`local-sim`** mode. The Taba ledger, EIP-712 attestations (signed with a public dev key) and the deterministic yantra seed all work identically to on-chain execution. Transaction hashes are deterministic local hashes and responses carry `simulated: true`.
 
