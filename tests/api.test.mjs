@@ -27,7 +27,7 @@ const HEX32 = /^0x[0-9a-f]{64}$/;
 
 /** Boot an isolated server on an ephemeral port. */
 async function boot(options = {}) {
-  const server = createServer({ env: {}, ...options });
+  const server = createServer({ env: {}, deployConfig: { networks: {} }, ...options });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${server.address().port}`;
   const api = async (path, body, method = body === undefined ? 'GET' : 'POST') => {
@@ -65,6 +65,7 @@ function mockTencent(content, calls = []) {
 // ───────────────────────────── config ─────────────────────────────
 describe('GET /api/saiyavet/config', () => {
   test('defaults to KUB Mainnet (96) in local-sim mode, with USDT + Solana config and sponsor flags', async () => {
+    const deployCfg = JSON.parse(readFileSync(resolve(HERE, '../contracts/deploy-config.json'), 'utf8'));
     const app = await boot();
     try {
       const { status, json } = await app.api('/api/saiyavet/config');
@@ -99,6 +100,7 @@ describe('GET /api/saiyavet/config', () => {
       assert.equal(json.economy.payments, false);
       assert.equal(json.economy.randomRewards, false);
       assert.equal(json.defaultPlayerWallet, DEFAULT_WALLET);
+      assert.equal(createApp({ env: {} }).service.getConfig().contractAddress, deployCfg.networks?.mainnet?.contractAddress ?? null);
     } finally {
       await app.close();
     }
@@ -721,14 +723,25 @@ describe('zero-dependency EVM toolkit + contract compliance', () => {
     const cfg = JSON.parse(readFileSync(resolve(HERE, '../contracts/deploy-config.json'), 'utf8'));
     assert.equal(cfg.defaultNetwork, 'mainnet');
     assert.deepEqual(
-      { ...cfg.networks.mainnet, gasPriceGwei: undefined },
+      {
+        ...cfg.networks.mainnet,
+        gasPriceGwei: undefined, contractAddress: undefined, deployedAt: undefined, deployTxHash: undefined,
+      },
       {
         name: 'KUB Mainnet', rpcUrl: 'https://rpc.bitkubchain.io', fallbackRpcUrl: 'https://rpc.kubchain.io', chainId: 96,
         explorerUrl: 'https://www.kubscan.com', currency: 'KUB', usdtAddress: '0x21CdC3706B8C7B1836Df0E533Dd884069521350B',
         usdtDecimals: 6, usdtBlessingPriceUnits: '10000', multicall3: '0xcA11bde05977b3631167028862bE2a173976CA11',
-        gasPriceGwei: undefined, contractAddress: null, deployedAt: null, deployTxHash: null,
+        gasPriceGwei: undefined, contractAddress: undefined, deployedAt: undefined, deployTxHash: undefined,
       },
     );
+    if (cfg.networks.mainnet.contractAddress === null) {
+      assert.equal(cfg.networks.mainnet.deployedAt, null);
+      assert.equal(cfg.networks.mainnet.deployTxHash, null);
+    } else {
+      assert.match(cfg.networks.mainnet.contractAddress, /^0x[0-9a-fA-F]{40}$/);
+      assert.match(cfg.networks.mainnet.deployTxHash, /^0x[0-9a-f]{64}$/);
+      assert.ok(typeof cfg.networks.mainnet.deployedAt === 'string' && cfg.networks.mainnet.deployedAt.length > 0);
+    }
     assert.equal(cfg.networks.local.chainId, 31337);
     assert.equal(cfg.networks.testnet.rpcUrl, 'https://rpc-testnet.bitkubchain.io');
     assert.equal(cfg.networks.testnet.chainId, 25925);
