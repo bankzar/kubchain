@@ -2,13 +2,16 @@
 pragma solidity ^0.8.24;
 
 /// @title  SaiyavetRelics — ไสยเวทย์ (SAIYAVET) soulbound Equipment Relics + Trial Inscription Registry
-/// @notice Self-contained contract with no external imports. Players never pay anything:
+/// @notice Self-contained contract with no external imports, built for KUB Mainnet (chainId 96,
+///         compiled with evmVersion `istanbul`: no PUSH0 / MCOPY / TSTORE / BASEFEE opcodes).
 ///         - there are NO payable functions and no receive/fallback, so any native KUB sent
-///           here reverts. There is no price for minting or gameplay;
+///           here reverts. The KUB price for minting or gameplay is always 0;
 ///         - relics are unlocked with in-game "แต้มตบะ (Taba)" points, tracked off-chain by the
-///           game server, which signs an EIP-712 attestation;
-///         - a gas-sponsored relayer submits the attestation, so the player pays 0 KUB;
+///           game server, which signs an EIP-712 attestation. Either a gas-sponsored relayer
+///           submits it (player pays 0 KUB) or the player self-submits it from their own wallet;
 ///         - relic stats are fixed per relicType, with NO randomness, gacha or lootboxes;
+///         - the optional "Golden Altar Blessing" is a fixed, deterministic in-game utility bought
+///           once per wallet with bridged USDT (default 0.01 USDT). It is not a token sale;
 ///         - tokens are soulbound (ERC-5192 `locked` == true): every transfer/approval reverts.
 contract SaiyavetRelics {
     // ───────────────────────────── Errors ─────────────────────────────
@@ -24,6 +27,9 @@ contract SaiyavetRelics {
     error InvalidSignature();
     error NonexistentToken(uint256 tokenId);
     error Soulbound();
+    error UsdtNotConfigured();
+    error UsdtTransferFailed();
+    error BlessingAlreadyUnlocked(address player);
 
     // ───────────────────────────── Events ─────────────────────────────
     event Transfer(address indexed from, address indexed to, uint256 indexed tokenId);
@@ -37,6 +43,10 @@ contract SaiyavetRelics {
     event RelayerUpdated(address indexed relayer, bool allowed);
     event Paused(address account);
     event Unpaused(address account);
+    event UsdtTokenUpdated(address indexed previousToken, address indexed newToken);
+    event TreasuryUpdated(address indexed previousTreasury, address indexed newTreasury);
+    event UsdtBlessingPriceUpdated(uint256 previousPrice, uint256 newPrice);
+    event GoldenBlessingUnlocked(address indexed player, uint256 usdtAmount, bytes32 indexed runId);
 
     event RelicMinted(address indexed player, uint256 indexed tokenId, uint8 indexed relicType, bytes32 runId);
     event TrialInscribed(
@@ -107,6 +117,9 @@ contract SaiyavetRelics {
         "InscribeTrial(address player,uint8 path,uint8 bossId,uint16 sealMask,bytes32 chantHash,uint32 durationMs,bytes32 runId,uint64 deadline)"
     );
 
+    /// @dev ERC-20 `transferFrom(address,address,uint256)` selector.
+    bytes4 private constant _TRANSFER_FROM = 0x23b872dd;
+
     /// @dev secp256k1n / 2 — upper bound for canonical (low-s) signatures.
     uint256 private constant _HALF_ORDER = 0x7FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF5D576E7357A4501DDFE92F46681B20A0;
 
@@ -136,6 +149,15 @@ contract SaiyavetRelics {
 
     mapping(uint8 => RelicStats) private _relicStats;
 
+    /// @notice Bridged USDT on KUB (6 decimals). Like Tether USDT, its transferFrom returns no bool.
+    address public usdtToken;
+    /// @notice Receives Golden Altar Blessing USDT. Defaults to the deployer.
+    address public treasury;
+    /// @notice Golden Altar Blessing price in USDT base units (10_000 = 0.01 USDT at 6 decimals).
+    uint256 public usdtBlessingPrice = 10_000;
+    mapping(address => bool) public hasGoldenBlessing;
+    uint256 public totalUsdtBlessings;
+
     uint256 private immutable _cachedChainId;
     bytes32 private immutable _cachedDomainSeparator;
 
@@ -156,10 +178,14 @@ contract SaiyavetRelics {
     }
 
     // ───────────────────────────── Constructor ─────────────────────────────
-    constructor(address issuer_, address relayer_) {
+    constructor(address issuer_, address relayer_, address usdtToken_) {
         if (issuer_ == address(0)) revert ZeroAddress();
         owner = msg.sender;
         issuer = issuer_;
+        treasury = msg.sender;
+        usdtToken = usdtToken_; // may be zero: the blessing then reverts with UsdtNotConfigured
+        emit TreasuryUpdated(address(0), msg.sender);
+        if (usdtToken_ != address(0)) emit UsdtTokenUpdated(address(0), usdtToken_);
         emit OwnershipTransferred(address(0), msg.sender);
         emit IssuerUpdated(address(0), issuer_);
         if (relayer_ != address(0)) {
@@ -210,6 +236,23 @@ contract SaiyavetRelics {
         if (relayer == address(0)) revert ZeroAddress();
         isRelayer[relayer] = allowed;
         emit RelayerUpdated(relayer, allowed);
+    }
+
+    function setUsdtToken(address newToken) external onlyOwner {
+        if (newToken == address(0)) revert ZeroAddress();
+        emit UsdtTokenUpdated(usdtToken, newToken);
+        usdtToken = newToken;
+    }
+
+    function setTreasury(address newTreasury) external onlyOwner {
+        if (newTreasury == address(0)) revert ZeroAddress();
+        emit TreasuryUpdated(treasury, newTreasury);
+        treasury = newTreasury;
+    }
+
+    function setUsdtBlessingPrice(uint256 newPrice) external onlyOwner {
+        emit UsdtBlessingPriceUpdated(usdtBlessingPrice, newPrice);
+        usdtBlessingPrice = newPrice;
     }
 
     function pause() external onlyOwner {
@@ -283,12 +326,30 @@ contract SaiyavetRelics {
         bytes32 runId,
         uint64 deadline,
         bytes calldata sig
-    ) external onlyRelayer whenNotPaused returns (uint256 tokenId) {
+    ) external onlyRelayer whenNotPaused returns (uint256) {
+        _checkMint(player, relicType, runId, deadline, sig);
+        return _mintRelic(player, relicType, runId);
+    }
+
+    /// @notice Player self-submit: the connected wallet sends the server's attestation itself
+    ///         (paying its own gas) instead of waiting on the sponsored relayer. Still 0 KUB price.
+    function mintRelicSelf(uint8 relicType, bytes32 runId, uint64 deadline, bytes calldata sig)
+        external
+        whenNotPaused
+        returns (uint256)
+    {
+        _checkMint(msg.sender, relicType, runId, deadline, sig);
+        return _mintRelic(msg.sender, relicType, runId);
+    }
+
+    function _checkMint(address player, uint8 relicType, bytes32 runId, uint64 deadline, bytes calldata sig) private {
         if (player == address(0)) revert ZeroAddress();
         if (relicType >= RELIC_TYPE_COUNT) revert InvalidRelicType(relicType);
         if (relicTokenOf[player][relicType] != 0) revert RelicAlreadyOwned(player, relicType);
         _checkAttestation(mintDigest(player, relicType, runId, deadline), sig, runId, deadline);
+    }
 
+    function _mintRelic(address player, uint8 relicType, bytes32 runId) private returns (uint256 tokenId) {
         tokenId = _nextTokenId++;
         _ownerOf[tokenId] = player;
         unchecked {
@@ -329,11 +390,38 @@ contract SaiyavetRelics {
         return _inscribe(t, sig);
     }
 
-    function _inscribe(TrialInput memory t, bytes calldata sig) private returns (uint256 inscriptionId, bytes32 seed) {
+    /// @notice Player self-submit: the connected wallet records its own trial (paying its own gas).
+    ///         Purely cosmetic (yantra artwork). It grants no Taba and no relic, so it needs no attestation.
+    function inscribeTrialSelf(
+        uint8 path,
+        uint8 bossId,
+        uint16 sealMask,
+        bytes32 chantHash,
+        uint32 durationMs,
+        bytes32 runId
+    ) external whenNotPaused returns (uint256, bytes32) {
+        if (path >= PATH_COUNT) revert InvalidPath(path);
+        if (consumedRun[runId]) revert RunAlreadyConsumed(runId);
+        consumedRun[runId] = true;
+        TrialInput memory t;
+        t.player = msg.sender;
+        t.path = path;
+        t.bossId = bossId;
+        t.sealMask = sealMask;
+        t.chantHash = chantHash;
+        t.durationMs = durationMs;
+        t.runId = runId;
+        return _storeInscription(t);
+    }
+
+    function _inscribe(TrialInput memory t, bytes calldata sig) private returns (uint256, bytes32) {
         if (t.player == address(0)) revert ZeroAddress();
         if (t.path >= PATH_COUNT) revert InvalidPath(t.path);
         _checkAttestation(_trialDigest(t), sig, t.runId, t.deadline);
+        return _storeInscription(t);
+    }
 
+    function _storeInscription(TrialInput memory t) private returns (uint256 inscriptionId, bytes32 seed) {
         seed = computeSeed(t.player, t.path, t.bossId, t.sealMask, t.chantHash, t.durationMs, t.runId);
         inscriptionId = ++inscriptionCount;
         _inscriptions[inscriptionId] = Inscription({
@@ -381,6 +469,35 @@ contract SaiyavetRelics {
         return renderYantraSVG(ins.seed, ins.path);
     }
 
+    // ───────────────────────────── USDT in-game utility ─────────────────────────────
+    /// @notice "Golden Altar Blessing": a one-time, fixed (+15% dmg, +10% crit, +20 MP, -5% voice
+    ///         threshold) in-game buff bought with `usdtBlessingPrice` bridged USDT, paid to `treasury`.
+    ///         The player must first `approve` this contract on the USDT token. No KUB is accepted,
+    ///         and the outcome is fully deterministic (no randomness, no gacha).
+    function unlockGoldenBlessing(bytes32 runId) external whenNotPaused {
+        if (hasGoldenBlessing[msg.sender]) revert BlessingAlreadyUnlocked(msg.sender);
+        if (consumedRun[runId]) revert RunAlreadyConsumed(runId);
+        address token = usdtToken;
+        if (token == address(0) || token.code.length == 0) revert UsdtNotConfigured();
+
+        // Effects before the external call (checks-effects-interactions). A failed transfer reverts all of it.
+        consumedRun[runId] = true;
+        hasGoldenBlessing[msg.sender] = true;
+        totalUsdtBlessings += 1;
+
+        uint256 price = usdtBlessingPrice;
+        if (price > 0) {
+            // Tether-style tokens (incl. bridged USDT on KUB) return nothing from transferFrom,
+            // so accept empty returndata or an ABI-encoded `true`.
+            (bool ok, bytes memory ret) =
+                token.call(abi.encodeWithSelector(_TRANSFER_FROM, msg.sender, treasury, price));
+            if (!ok || (ret.length != 0 && (ret.length != 32 || !abi.decode(ret, (bool))))) {
+                revert UsdtTransferFailed();
+            }
+        }
+        emit GoldenBlessingUnlocked(msg.sender, price, runId);
+    }
+
     // ───────────────────────────── Stats ─────────────────────────────
     function relicStats(uint8 relicType) public view returns (RelicStats memory) {
         if (relicType >= RELIC_TYPE_COUNT) revert InvalidRelicType(relicType);
@@ -401,6 +518,12 @@ contract SaiyavetRelics {
             total.mudraThresholdDeltaBps += s.mudraThresholdDeltaBps;
             total.atkBps += s.atkBps;
             total.summonBps += s.summonBps;
+        }
+        if (hasGoldenBlessing[player]) {
+            total.dmgBps += 1500;
+            total.critBps += 1000;
+            total.mpBonus += 20;
+            total.voiceThresholdDeltaBps -= 500;
         }
     }
 

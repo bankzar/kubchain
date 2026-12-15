@@ -1,3 +1,6 @@
+import { discoverKubWallets, ensureKubNetwork, getUsdtStatus, formatUsdt, keccak256,
+  unlockGoldenBlessingWithUsdt, mintRelicDirect, inscribeTrialDirect } from './web3-kub.js'
+import { connectSolanaWallet, sendSolanaCrossChainSeal, solscanLink } from './web3-solana.js'
 import { PATHS, RELICS, CHANNEL_SPIRITS, SPELLS, BASE_STATS, THRESHOLD_LIMITS, computePlayerStats, SaiyavetBattle } from './engine/relics-and-combat.js'
 import { CastController } from './engine/cast-controller.js'
 import { textSimilarity } from './engine/speech-matcher.js'
@@ -45,6 +48,14 @@ const uid = () => crypto.randomUUID?.() || Array.from(crypto.getRandomValues(new
 let path = 'white', spirit = spirits.find(s=>s.id==='suea-saming') || spirits[0]
 let wallet='', profile, run, config={}, busy=false, noticeTimer
 let catalog=[]
+let evm=null, sol=null, victory=null, balanceRequest=0
+const short = value => value.slice(0,6)+'…'+value.slice(-4)
+const sameAddress = (a,b) => !!a && a.toLowerCase()===b?.toLowerCase()
+const networkName = () => config.chainId===96 ? 'KUB Mainnet' : 'KUB Testnet'
+const deployed = () => config.chainId===96 && /^0x[0-9a-f]{40}$/i.test(config.contractAddress) && BigInt(config.contractAddress)!==0n
+const ready = () => deployed() && evm?.mainnet && sameAddress(evm.address,wallet)
+const kubLink = hash => 'https://www.kubscan.com/tx/'+hash
+const validHash = hash => /^0x[a-f0-9]{64}$/i.test(hash)
 function notice(message) {
   set('toast',message)
   clearTimeout(noticeTimer)
@@ -125,19 +136,24 @@ function switchAccount() {
   $('wallet').value=value
   if(!/^0x[a-f0-9]{40}$/i.test(value) && value) return false
   if(profile && value===wallet) return true
+  if (!sameAddress(value,evm?.address)) detachWallet()
   wallet=value
   catalog=[]
   const key='saiyavet:v1:'+(wallet.toLowerCase()||'guest')
   let stored
   try { stored=JSON.parse(localStorage.getItem(key)) } catch {}
   const owned=relics.filter(r=>stored?.owned?.includes(r.id)).map(r=>r.id)
-  const account=profile={key,owned,equipped:owned.filter(id=>stored?.equipped?.includes(id)),
+  const account=profile={key,owned,mints:stored?.mints || {},pending:stored?.pending || [],
+    goldenBlessing:false,goldenBlessingTx:null,solanaSeals:[],kubTxHashes:[],equipped:owned.filter(id=>stored?.equipped?.includes(id)),
     taba:Math.max(0,Number(stored?.taba)||0),runId:stored?.runId || uid()}
   save()
+  renderWallet()
   if(wallet) {
+    retryProofs(account)
     api('relics?wallet='+encodeURIComponent(wallet)).then(data=>{
       if(profile!==account) return
       if(Number.isFinite(data.tabaBalance)) profile.taba=data.tabaBalance
+      applyProofs(data)
       catalog=data.relicsCatalog || []
       const items=list(data.ownedRelics || data.relics || [])
       profile.owned=[]
@@ -148,20 +164,28 @@ function switchAccount() {
       run?.battle.setEquippedRelics(profile.equipped)
       updateStats()
       save()
-      if($('shrine').open) renderShrine()
+      if($('shrine').open) { renderShrine(); refreshBalance() }
     }).catch(()=>{if(profile===account) notice('โหลดของขลังไม่สำเร็จ ใช้ข้อมูลที่บันทึกไว้ในเครื่อง')})
   }
   return true
 }
 switchAccount()
 $('wallet').onchange=switchAccount
-api('config').then(data=>config=data).catch(()=>notice('เชื่อมต่อเครือข่ายไม่ได้ ยังเล่นแบบผู้เยี่ยมชมได้'))
+api('config').then(data=>{
+  config=data
+  set('network',networkName())
+  renderWallet()
+  if($('shrine').open) { renderShrine(); refreshBalance() }
+}).catch(()=>notice('เชื่อมต่อเครือข่ายไม่ได้ ยังเล่นแบบผู้เยี่ยมชมได้'))
 $('openShrine').onclick=()=>{
   if(!$('intro').hidden && !switchAccount()) return $('wallet').reportValidity()
   if(run) run.pause=performance.now()
   set('feedback',wallet?'':'ผู้เยี่ยมชม · ของขลังจะบันทึกในเครื่องเท่านั้น')
   renderShrine()
   $('shrine').showModal()
+  $('shrine').scrollTop=0
+  set('goldStatus','')
+  refreshBalance()
 }
 $('close').onclick=()=>$('shrine').close()
 $('shrine').oncancel=e=>{ if(busy) e.preventDefault() }
@@ -189,7 +213,7 @@ function renderShrine() {
     img.src=r.image || './assets/art/relic-'+r.id+'.png'
     const button=card.querySelector('button')
     button.disabled=busy || (!owned && profile.taba<cost)
-    button.textContent=equipped?'ถอดออก':owned?'สวมใส่':'ปลุกเสก · '+cost+' ตบะ'
+    button.textContent=equipped?'ถอดออก':owned?'สวมใส่':'หลอมอาคม · '+cost+' ตบะ'
     button.setAttribute('aria-label',button.textContent+' '+r.nameTh)
     if(owned) button.setAttribute('aria-pressed',String(equipped))
     button.onclick=async()=>{
@@ -205,25 +229,64 @@ function renderShrine() {
         busy=true
         $('close').disabled=true
         renderShrine()
-        set('feedback','กำลังปลุกเสก '+r.nameTh+'…')
+        set('feedback','กำลังหลอมอาคม '+r.nameTh+'…')
         try {
           const mint=wallet ? await api('mint-relic',{wallet,relicId:r.id,tabaSpent:cost,runId:profile.runId+':'+r.id}) : null
-          profile.owned.push(r.id)
+          if (mint?.chainStatus==='relayed' && validHash(mint.txHash) && config.chainId===96) {
+            profile.mints[r.id]={txHash:mint.txHash}
+          } else if (mint?.attestation?.message && mint.attestationSignature && mint.chainStatus!=='relayed') {
+            profile.mints[r.id]={attestation:mint.attestation,attestationSignature:mint.attestationSignature}
+          }
+          if (!profile.owned.includes(r.id)) profile.owned.push(r.id)
           profile.taba=mint?.tabaBalance ?? profile.taba-cost
           audio.play('relic-forge')
-          set('feedback','ปลุกเสกสำเร็จ · '+r.nameTh+(!wallet?' · บันทึกในเครื่อง':mint.simulated?' · โหมดจำลอง':''))
-        } catch { set('feedback','ยังยืนยันการปลุกเสกไม่ได้ แต้มตบะยังอยู่ครบ') }
+          set('feedback','หลอมอาคมสำเร็จ · '+r.nameTh+(!wallet?' · บันทึกในเครื่อง':mint.simulated?' · โหมดจำลอง':''))
+        } catch { set('feedback','ยังยืนยันการหลอมอาคมไม่ได้ แต้มตบะยังอยู่ครบ') }
         finally { busy=false; $('close').disabled=false }
       }
       save()
       renderShrine()
       $('relics').children[relics.indexOf(r)].querySelector('button').focus({preventScroll:true})
     }
+    const mint=profile.mints[r.id]
+    if (owned && mint?.txHash && validHash(mint.txHash)) {
+      const link=document.createElement('a')
+      link.href=kubLink(mint.txHash)
+      link.target='_blank'
+      link.rel='noopener noreferrer'
+      link.textContent='ดูใน KUBScan ↗'
+      card.append(link)
+    } else if (owned && mint?.attestation && ready() && config.selfSubmit!==false && !mint.attestation.devKey) {
+      const send=document.createElement('button')
+      send.className='selfMint'
+      send.textContent='ส่งเข้ากระเป๋า KUB Mainnet ทันที (Self-Mint)'
+      send.disabled=busy
+      send.onclick=()=>chainAction('feedback',async step=>{
+        const txHash=await mintRelicDirect(evm.provider,wallet,config,mint,step)
+        profile.mints[r.id]={txHash}
+        await recordProof({kind:'kub-tx',txHash,runId:mint.attestation.message.runId})
+        step('ส่งเข้ากระเป๋าแล้ว · '+r.nameTh)
+      })
+      card.append(send)
+    }
     $('relics').append(card)
   }
 }
 
-function effectiveVoiceThreshold(stats = computePlayerStats(profile?.equipped || [], run?.active || null)) {
+function computeStatsWithBlessing(equipped,active,base=computePlayerStats(equipped,active)) {
+  if (!profile?.goldenBlessing) return base
+  return {...base,dmgMult:base.dmgMult+0.15,critChance:Math.min(1,base.critChance+0.10),
+    maxMp:base.maxMp+20,voiceThreshold:Math.max(THRESHOLD_LIMITS.voice.min,base.voiceThreshold-0.05)}
+}
+
+// The engine assigns fresh stats on start, gear changes and spirit expiry.
+// Apply bonuses before it calculates the MP delta, exactly once per assignment.
+class PlayerBattle extends SaiyavetBattle {
+  set stats(base) { this.playerStats=computeStatsWithBlessing(this.equippedRelics,this.activeSpirit,base) }
+  get stats() { return this.playerStats }
+}
+
+function effectiveVoiceThreshold(stats = computeStatsWithBlessing(profile?.equipped || [], run?.active || null)) {
   const bonus = Math.round((stats.voiceThreshold - BASE_STATS.voiceThreshold) * 100) / 100
   const eff = clamp(Math.round((voicePrefs.base + bonus) * 100) / 100, THRESHOLD_LIMITS.voice.min, THRESHOLD_LIMITS.voice.max)
   return { eff, bonus }
@@ -242,7 +305,7 @@ function resetVoiceMeter() {
   set('voiceHint', 'ลดเกจลงหากพูดแล้วท่าไม่ออก')
 }
 function updateStats(active=run?.active) {
-  const stats=computePlayerStats(profile.equipped,active || null)
+  const stats=computeStatsWithBlessing(profile.equipped,active || null)
   const { eff, bonus } = effectiveVoiceThreshold(stats)
   cast.updateThresholds({voiceThreshold:eff,mudraThreshold:stats.mudraThreshold})
   const values={Voice:percent(eff),Mudra:percent(stats.mudraThreshold),
@@ -264,7 +327,7 @@ function setDrill(target=null) {
   set('drillRecipe','มุทรา: '+target.sealSeq.map(k=>signs[k]?.[1] || k).join(' → '))
   set('drillChant','คำร่าย: “'+target.chantTh+'”'+(target.chantEn?' / “'+target.chantEn+'”':''))
 }
-function updateTelemetry(stats=computePlayerStats(profile.equipped,run?.active || null), eff=effectiveVoiceThreshold(stats).eff) {
+function updateTelemetry(stats=computeStatsWithBlessing(profile.equipped,run?.active || null), eff=effectiveVoiceThreshold(stats).eff) {
   if(!run?.practice) return
   const t=run.tel
   const mudraLabel=t.mudraId ? (signs[t.mudraId]?.[1] || t.mudraId)+' '+percent(t.mudraScore) : 'รอท่ามือ'
@@ -391,7 +454,7 @@ function attempt(e) {
   const spell=SPELLS.find(s=>s.id===e.spellId)
   if(!spell) return
   if(run.practice) {
-    const stats=computePlayerStats(profile.equipped,run.active || null)
+    const stats=computeStatsWithBlessing(profile.equipped,run.active || null)
     const crit=Math.random()<stats.critChance
     const summonScale=spell.kind==='summon' ? stats.summonMult : 1
     const rawDmg=spell.baseDamage>0 ? Math.round(spell.baseDamage*stats.atkMult*stats.dmgMult*summonScale*(e.empowered?2:1)*(crit?1.75:1)) : 0
@@ -596,7 +659,7 @@ function aura(s) {
 function startSession({practice=false,keepDevices=false}={}) {
   if(!keepDevices && (!switchAccount() || run)) return
   const wasRunning=!!run
-  const battle=new SaiyavetBattle({path,equippedRelics:profile.equipped})
+  const battle=new PlayerBattle({path,equippedRelics:profile.equipped})
   const start=performance.now()
   if(!practice) battle.start(start)
   run={id:uid(),battle,practice,start,offset:0,pause:0,last:0,nextTaunt:0,history:[],sources:new Set(),shields:0,combos:0,active:null,
@@ -663,18 +726,27 @@ async function finish(won,state,end) {
   }
   showSeal(JSON.stringify(state.yantraSeedInputs))
   $('receipt').hidden=true
+  victory=won ? {wallet,runId:current.id,pathId:path,seed:keccak256(JSON.stringify(state.yantraSeedInputs)),
+    scoreTaba:Math.floor(state.player.taba),trial:null,loading:true,seals:{}} : null
+  $('solCluster').value='devnet'
+  set('trialStatus','')
+  set('solStatus','')
+  renderVictory()
   set('reward',wallet?'':'ตบะ +'+earned)
   set('outcome',won?'VICTORY':'DEFEAT')
   set('title',won?'ผู้ผนึกเงาแล้ง':'เงาเข้าครอบงำ')
   set('lore',won?'ยันต์ของเจ้าได้ผนึกท้าวเงาแล้งลงแล้ว':'ตั้งสมาธิ สังเกตสัญญาณโจมตี แล้วร่ายเกราะป้องกันให้ทัน')
   set('record',won ? (wallet?'กำลังจารึกชัยชนะ…':'เล่นแบบผู้เยี่ยมชม · บันทึกยันต์ไว้ในเครื่องได้') : '')
   view('result')
-  if(!won || !wallet) return
+  if(!won) return
   const request={wallet,path,bossId:0,sealMask:state.yantraSeedInputs.sealMask,
     durationMs:Math.max(1,Math.round(end-current.start)),runId:current.id}
   try {
     const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(state.yantraSeedInputs.chantIds.join('|')))
     request.chantHash='0x'+Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('')
+    if(resultId!==current.id) return
+    victory.trial={...request,path:paths.findIndex(p=>p.id===request.path),runId:keccak256('saiyavet:inscribe:'+current.id)}
+    if(!request.wallet) return
     let data
     try {
       data=await api('inscribe',request)
@@ -692,22 +764,25 @@ async function finish(won,state,end) {
       if($('shrine').open) renderShrine()
     }
     if(resultId!==current.id) return
-    if(data.seed) showSeal(data.seed)
+    if(data.seed) { victory.seed=data.seed; showSeal(data.seed) }
+    if(data.attestation?.message) victory.trial=data.attestation.message
+    if(data.chainStatus==='relayed') victory.sent=true
+    victory.scoreTaba=data.tabaEarned ?? victory.scoreTaba
     if(data.tabaEarned) set('reward',PATHS[request.path].nameTh+' · ตบะ +'+data.tabaEarned)
     const master=data.master || data.ai || data
     if(master.titleTh || master.title) set('title',master.titleTh || master.title)
     if(master.loreTh || master.lore) set('lore',master.loreTh || master.lore)
     const hash=data.txHash || data.transactionHash
     if(!/^0x[0-9a-f]{64}$/i.test(hash)) {
-      set('record','บันทึกผลแล้ว · ยังไม่มีธุรกรรมที่ยืนยันบน KUB Testnet')
+      set('record','บันทึกผลแล้ว · ยังไม่มีธุรกรรมที่ยืนยันบน '+networkName())
       return
     }
-    const base=config.explorerUrl || config.explorerBaseUrl || 'https://testnet.kubscan.com'
+    const base=config.explorerUrl || config.explorerBaseUrl || (config.chainId===96?'https://www.kubscan.com':'https://testnet.kubscan.com')
     const link=new URL(data.explorerUrl || data.txUrl || '/tx/'+hash,base)
     if(link.protocol!=='https:' || !/(^|\.)kubscan\.(com|io)$/.test(link.hostname)) throw new Error()
     const simulated=data.simulated || data.mock || data.chainStatus?.includes('simulated')
     set('record',simulated?'ครูอาคม · โหมดจำลอง ยังไม่ได้ส่งธุรกรรมเข้าเครือข่าย':'คำจารึกจากครูอาคม')
-    set('network',simulated?'KUB Testnet · รหัสจำลอง':'KUB Testnet · TX')
+    set('network',networkName()+(simulated?' · รหัสจำลอง':' · TX'))
     set('linkLabel',simulated?'ดูกระเป๋าใน KUBScan':'ดูธุรกรรมใน KUBScan')
     set('hash',hash)
     $('scan').href=link.href
@@ -715,5 +790,266 @@ async function finish(won,state,end) {
     $('receipt').hidden=false
   } catch {
     if(resultId===current.id) set('record','ยังยืนยันการจารึกไม่ได้ · บันทึกยันต์ SVG ได้ตามปกติ')
+  } finally {
+    if(resultId===current.id) {
+      victory.loading=false
+      renderVictory()
+    }
   }
 }
+
+function renderWallet() {
+  const connected=evm?.mainnet && sameAddress(evm.address,wallet)
+  $('connectWalletBtn').classList.toggle('connected',!!connected)
+  set('connectWalletBtn',connected?short(wallet)+' · KUB 96':'เชื่อมกระเป๋า')
+  $('switchKub').disabled=!evm || connected
+  renderVictory()
+}
+
+function detachWallet() {
+  evm?.cleanup()
+  evm=null
+  balanceRequest++
+  renderWallet()
+  if ($('shrine').open) { renderShrine(); renderAltar() }
+}
+
+function attachWallet(provider,address) {
+  detachWallet()
+  const session=evm={provider,address,mainnet:false,cleanup:()=>{
+    provider.removeListener?.('accountsChanged',accountsChanged)
+    provider.removeListener?.('chainChanged',chainChanged)
+    provider.removeListener?.('disconnect',disconnect)
+  }}
+  function disconnect() {
+    if (session!==evm) return
+    detachWallet()
+    notice('กระเป๋าเปลี่ยนแล้ว · เชื่อมต่อใหม่เพื่อส่งธุรกรรม')
+  }
+  function accountsChanged(accounts) {
+    if (!sameAddress(address,accounts?.[0])) disconnect()
+  }
+  function chainChanged(id) {
+    if (session!==evm) return
+    session.mainnet=Number(id)===96
+    renderWallet()
+    if ($('shrine').open) { renderShrine(); refreshBalance() }
+  }
+  provider.on?.('accountsChanged',accountsChanged)
+  provider.on?.('chainChanged',chainChanged)
+  provider.on?.('disconnect',disconnect)
+  return session
+}
+
+async function connectKub(provider) {
+  if (busy) return
+  busy=true
+  set('walletStatus','ยืนยันในกระเป๋า…')
+  try {
+    const [address]=await provider.request({method:'eth_requestAccounts'})
+    if (!/^0x[0-9a-f]{40}$/i.test(address)) throw new Error('ไม่พบที่อยู่กระเป๋า')
+    if (run && !sameAddress(address,wallet)) throw new Error('กลับหน้าเลือกสายก่อนเปลี่ยนบัญชี')
+    const session=attachWallet(provider,address)
+    await ensureKubNetwork(provider,config)
+    if (session!==evm) throw new Error('กรุณาเชื่อมต่อใหม่')
+    session.mainnet=true
+    $('wallet').value=sameAddress(wallet,address)?wallet:address
+    switchAccount()
+    renderWallet()
+    $('walletModal').close()
+  } catch (error) {
+    set('walletStatus',errorMessage(error))
+    renderWallet()
+  } finally { busy=false; renderVictory() }
+}
+
+const scanWallets=discoverKubWallets(wallets=>{
+  $('walletList').replaceChildren()
+  if (!wallets.length) set('walletList','ไม่พบส่วนขยาย · เปิด KUB Wallet, MetaMask, Rabby หรือ OKX Wallet')
+  for (const {info,provider} of wallets) {
+    const button=document.createElement('button')
+    button.textContent=info.rdns==='com.kubwallet'?'KUB Wallet':String(info.name).slice(0,50)
+    button.onclick=()=>connectKub(provider)
+    $('walletList').append(button)
+  }
+})
+$('connectWalletBtn').onclick=()=>{
+  if (busy) return
+  if (run) run.pause=performance.now()
+  $('manualAddress').value=wallet
+  set('walletStatus',run?'ระหว่างเล่น เชื่อมต่อได้เฉพาะที่อยู่เดิม':'')
+  scanWallets()
+  renderWallet()
+  $('walletModal').showModal()
+}
+$('walletModal').onclose=$('shrine').onclose
+$('walletModal').oncancel=$('shrine').oncancel
+$('closeWallet').onclick=()=>{ if (!busy) $('walletModal').close() }
+$('switchKub').onclick=()=>connectKub(evm.provider)
+$('manualForm').onsubmit=e=>{
+  e.preventDefault()
+  if (busy) return
+  const value=$('manualAddress').value.trim()
+  if (run && value!==wallet) return set('walletStatus','กลับหน้าเลือกสายก่อนเปลี่ยนบัญชี')
+  detachWallet()
+  $('wallet').value=value
+  if (switchAccount()) $('walletModal').close()
+}
+
+function applyProofs(data) {
+  if (data.goldenBlessing===true) profile.goldenBlessing=true
+  if (validHash(data.goldenBlessingTx)) profile.goldenBlessingTx=data.goldenBlessingTx
+  if (Array.isArray(data.solanaSeals)) profile.solanaSeals=data.solanaSeals.filter(s=>/^[1-9A-HJ-NP-Za-km-z]{64,88}$/.test(s?.signature))
+  if (Array.isArray(data.kubTxHashes)) profile.kubTxHashes=data.kubTxHashes
+}
+
+async function submitProof(account,proof) {
+  const data=await api('record-proof',proof)
+  if (account!==profile) return
+  account.pending=account.pending.filter(item=>item.txHash!==proof.txHash)
+  const wasBlessed=profile.goldenBlessing
+  applyProofs(data)
+  if (!wasBlessed && profile.goldenBlessing) activateBlessing(profile.goldenBlessingTx)
+  save()
+}
+async function retryProofs(account) {
+  for (const proof of account.pending) {
+    if (!sameAddress(wallet,proof.wallet) || profile!==account) return
+    try { await submitProof(account,proof) } catch { return }
+  }
+}
+async function recordProof(fields) {
+  const proof={wallet,...fields}
+  profile.pending.push(proof)
+  save()
+  try { await submitProof(profile,proof) }
+  catch { throw new Error('ส่งธุรกรรมแล้ว · จะบันทึกหลักฐานอีกครั้งเมื่อเปิดโปรไฟล์ใหม่ ไม่ต้องส่งซ้ำ') }
+}
+
+function errorMessage(error) {
+  if (Number(error.code)===4001 || /reject|denied/i.test(error.message)) return 'ยกเลิกรายการแล้ว'
+  return /[ก-๙]/.test(error.message) ? error.message : 'ทำรายการไม่ได้ · ตรวจสอบกระเป๋า เครือข่าย และค่าธรรมเนียม'
+}
+
+async function chainAction(status,action) {
+  if (busy) return
+  busy=true
+  const controls=['close','again','openShrine','connectWalletBtn','solCluster']
+  for (const id of controls) $(id).disabled=true
+  $('bless').disabled=true
+  if ($('shrine').open) {
+    renderShrine()
+    $(status).scrollIntoView?.({block:'nearest'})
+  }
+  renderVictory()
+  let lastHash=''
+  const step=(text,hash)=>{
+    lastHash=hash || ''
+    set(status,text+(hash?' · '+short(hash):''))
+    if (hash && status==='goldStatus') showGoldProof(hash)
+  }
+  step('ตรวจสอบรายการในกระเป๋า…')
+  try { await action(step) }
+  catch (error) { set(status,errorMessage(error)+(lastHash?' · '+lastHash:'')) }
+  finally {
+    busy=false
+    for (const id of controls) $(id).disabled=false
+    renderVictory()
+    if ($('shrine').open) { renderShrine(); refreshBalance() }
+  }
+}
+
+function showGoldProof(hash) {
+  $('goldProof').hidden=!validHash(hash)
+  if (validHash(hash)) $('goldProof').href=kubLink(hash)
+}
+function renderAltar() {
+  $('bless').disabled=busy || !ready() || !config.usdt || profile.goldenBlessing
+  $('topUp').hidden=true
+  showGoldProof(profile.goldenBlessingTx)
+  set('bless',profile.goldenBlessing?'✓ รับบัฟถาวรแล้ว':'บูชาพานครู (0.01 USDT)')
+  set('usdtBalance',!evm?.mainnet?'เชื่อมกระเป๋า KUB Mainnet จากแถบด้านบน':
+    !deployed() || !config.usdt?'ยังไม่เปิดใช้งานสัญญา USDT':'กำลังตรวจสอบยอด USDT…')
+}
+function activateBlessing(txHash) {
+  profile.goldenBlessing=true
+  if (txHash) profile.goldenBlessingTx=txHash
+  run?.battle.setEquippedRelics(profile.equipped)
+  updateStats()
+  save()
+  renderAltar()
+}
+async function refreshBalance() {
+  const id=++balanceRequest
+  renderAltar()
+  if (!ready() || !config.usdt) return
+  try {
+    const status=await getUsdtStatus(evm.provider,wallet,config)
+    if (id!==balanceRequest) return
+    if (status.blessed && !profile.goldenBlessing) activateBlessing()
+    set('usdtBalance','ยอดคงเหลือ '+formatUsdt(status.balance,status.decimals)+' USDT')
+    $('topUp').hidden=profile.goldenBlessing || status.balance>=status.price
+  } catch (error) {
+    if (id===balanceRequest) set('usdtBalance',errorMessage(error))
+  }
+}
+$('bless').onclick=()=>chainAction('goldStatus',async step=>{
+  const runId=keccak256('saiyavet:blessing:'+profile.runId)
+  const txHash=await unlockGoldenBlessingWithUsdt(evm.provider,wallet,config,runId,step)
+  activateBlessing(txHash)
+  await recordProof({kind:'usdt-blessing',txHash,runId})
+  step('รับพานครูทองคำแล้ว')
+})
+
+function renderVictory() {
+  $('crossChain').hidden=!victory
+  $('directTrial').hidden=!victory?.trial || victory.loading || victory.sent || !ready() ||
+    (!!victory.wallet && !sameAddress(victory.wallet,wallet))
+  $('directTrial').disabled=busy
+  if (!victory) return
+  const cluster=$('solCluster').value
+  const saved=profile.solanaSeals.find(item=>item.runId===victory.runId && item.cluster===cluster)
+  const link=victory.seals[cluster] || (saved && solscanLink(saved.signature,cluster))
+  $('solProof').hidden=!link
+  if (link) {
+    $('solProof').href=link
+    $('solQR').innerHTML=linkQR(link).replace('QR KUBScan','QR Solscan')
+  }
+  for (const button of all('[data-sol]')) button.disabled=busy
+  set('solAccount',sol?sol.name+' · '+short(sol.address):'เชื่อมกระเป๋า Solana')
+  const matches=wallet && (!victory.wallet || sameAddress(victory.wallet,wallet))
+  $('stampSol').disabled=busy || victory.loading || !!link || !sol || !matches || !config.solana
+  set('stampSol',!matches?'ระบุที่อยู่ KUB ของผู้เล่นเพื่อบันทึกผล':link?'✓ ประทับตราแล้ว':'ประทับตรามหาอาคมบน Solana')
+}
+$('directTrial').onclick=()=>chainAction('trialStatus',async step=>{
+  const txHash=await inscribeTrialDirect(evm.provider,wallet,config,victory.trial,step)
+  victory.sent=true
+  set('network',networkName()+' · Direct TX')
+  set('record','ยืนยันการจารึกแล้ว')
+  set('hash',txHash)
+  set('linkLabel','ดูธุรกรรมใน KUBScan')
+  $('scan').href=kubLink(txHash)
+  $('qr').innerHTML=linkQR(kubLink(txHash))
+  $('receipt').hidden=false
+  await recordProof({kind:'kub-tx',txHash,runId:victory.runId,seed:victory.seed,titleTh:$('title').textContent})
+  step('บันทึกหลักฐานแล้ว')
+})
+$('solCluster').onchange=()=>{
+  set('solStatus','')
+  renderVictory()
+}
+for (const button of all('[data-sol]')) button.onclick=()=>chainAction('solStatus',async step=>{
+  sol=await connectSolanaWallet(button.dataset.sol)
+  step('เชื่อมต่อแล้ว · เลือกเครือข่ายเดียวกันในกระเป๋า')
+})
+$('stampSol').onclick=()=>chainAction('solStatus',async step=>{
+  const {signature,cluster,explorerUrl}=await sendSolanaCrossChainSeal({
+    ...sol,cluster:$('solCluster').value,cfg:config.solana,kubContract:config.contractAddress,
+    kubSeed:victory.seed,pathId:victory.pathId,scoreTaba:victory.scoreTaba
+  })
+  victory.seals[cluster]=explorerUrl
+  renderVictory()
+  await recordProof({kind:'solana-seal',txHash:signature,cluster,solanaAddress:sol.address,
+    runId:victory.runId,seed:victory.seed,titleTh:$('title').textContent})
+  step('บันทึกตราข้ามภพแล้ว')
+})

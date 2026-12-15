@@ -18,7 +18,8 @@
     <div class="brand"><i data-icon="compass"></i> SAIYAVET</div>
     <div class="purse"><i data-icon="hybrid"></i>ตบะ <b class="taba">0</b></div>
     <button type="button" id="muteBtn" aria-pressed="false" aria-label="เปิดหรือปิดเสียง"><i data-icon="soundOn"></i><span>เสียง</span></button>
-    <button id="openShrine"><i data-icon="shrine"></i>หอปลุกเสก</button>
+    <button id="connectWalletBtn" aria-haspopup="dialog">เชื่อมกระเป๋า</button>
+    <button id="openShrine"><i data-icon="shrine"></i>หอของขลัง</button>
   </header>
   <main>
     <section id="intro">
@@ -151,8 +152,26 @@
         <div id="record" role="status"></div>
         <div id="receipt" hidden>
           <div id="qr"></div>
-          <div><span id="network">KUB Testnet</span> <code id="hash"></code><a id="scan" target="_blank" rel="noopener noreferrer"><span id="linkLabel">ดูใน KUBScan</span> <i data-icon="arrow"></i></a></div>
+          <div><span id="network"></span> <code id="hash"></code><a id="scan" target="_blank" rel="noopener noreferrer"><span id="linkLabel">ดูใน KUBScan</span> <i data-icon="arrow"></i></a></div>
         </div>
+        <article id="crossChain" hidden>
+          <h3>อาคมสองภพ · จารึกข้ามภพบน Solana (Cross-Chain Bonus)</h3>
+          <small>KUB × Solana · บันทึกผลแบบสาธารณะ ใช้ SOL เป็นค่าธรรมเนียม</small>
+          <div class="chainActions">
+            <select id="solCluster" aria-label="เครือข่าย Solana">
+              <option value="devnet">Devnet (ทดสอบฟรี)</option>
+              <option value="mainnet-beta">Mainnet</option>
+            </select>
+            <button data-sol="phantom">Phantom</button>
+            <button data-sol="solflare">Solflare</button>
+          </div>
+          <span id="solAccount">เชื่อมกระเป๋า Solana</span>
+          <button id="stampSol">ประทับตรามหาอาคมบน Solana</button>
+          <div id="solStatus" role="status"></div>
+          <a id="solProof" target="_blank" rel="noopener noreferrer" hidden><span id="solQR"></span>ดูใน Solscan ↗</a>
+        </article>
+        <button id="directTrial" hidden>ยืนยันขึ้น KUB Mainnet ด้วยกระเป๋าผู้เล่น (Direct TX)</button>
+        <div id="trialStatus" role="status"></div>
         <div class="buttons">
           <a id="download" download="saiyavet.svg">บันทึกยันต์ SVG</a>
           <button class="primary" id="again">เลือกสายใหม่</button>
@@ -161,11 +180,39 @@
     </section>
   </main>
   <footer>โลกสมมุติ แรงบันดาลใจจากคติชนไทย ไม่ใช่พิธีกรรมจริง</footer>
+  <dialog id="walletModal" class="panel" aria-labelledby="walletTitle">
+    <h2 id="walletTitle">เชื่อมกระเป๋า</h2>
+    <small>KUB Mainnet · Chain ID 96</small>
+    <div id="walletList"></div>
+    <button id="switchKub">สลับเป็น KUB Mainnet</button>
+    <form id="manualForm">
+      <label for="manualAddress">ดูโปรไฟล์ด้วยที่อยู่ · เว้นว่างเพื่อเล่นแบบผู้เยี่ยมชม</label>
+      <input id="manualAddress" autocomplete="off" spellcheck="false" placeholder="0x…" pattern="0x[a-fA-F0-9]{40}">
+      <div class="chainActions">
+        <button type="submit">ใช้ที่อยู่นี้</button>
+        <button type="button" id="closeWallet">ปิด</button>
+      </div>
+    </form>
+    <div id="walletStatus" role="status"></div>
+  </dialog>
   <dialog id="shrine" class="panel" aria-labelledby="shrineTitle">
     <button id="close" aria-label="ปิด"><i data-icon="close"></i></button>
-    <h2 id="shrineTitle">หอปลุกเสกของขลัง NFT — 0 KUB</h2>
-    <p>ปลุกเสกฟรีด้วยแต้มตบะ · 0 KUB · Gas Sponsored · Soulbound Equipment</p>
+    <h2 id="shrineTitle">หออาคมของขลัง NFT — 0 KUB</h2>
+    <p>หลอมอาคมฟรีด้วยแต้มตบะ · 0 KUB · หากส่งเองผ่านกระเป๋าจะมีค่า Gas</p>
     <div class="purse"><i data-icon="hybrid"></i>แต้มตบะ <b class="taba">0</b></div>
+    <article id="goldAltar">
+      <h3>พานครูทองคำ · Golden Blessing (USDT Utility · +250 Bonus)</h3>
+      <div class="badges"><span>+15% DMG · +10% Crit · +20 MP · -5% Voice</span></div>
+      <small>1. เช็กยอด/Approve → 2. บูชา 0.01 USDT → 3. รับบัฟถาวรบน KUB Mainnet</small>
+      <div id="usdtBalance"></div>
+      <div class="chainActions">
+        <button id="bless" class="primary">บูชาพานครู (0.01 USDT)</button>
+        <a id="topUp" href="https://www.kublerx.com" target="_blank" rel="noopener noreferrer" hidden>เติม USDT · KublerX ↗</a>
+        <a id="goldProof" target="_blank" rel="noopener noreferrer" hidden>ดูใน KUBScan ↗</a>
+      </div>
+      <small>การอนุมัติและบูชามีค่า Gas เป็น KUB</small>
+      <div id="goldStatus" role="status"></div>
+    </article>
     <div id="relics"></div>
     <div id="feedback" role="status"></div>
   </dialog>

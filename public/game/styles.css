@@ -314,3 +314,41 @@ code { display:block; overflow-wrap:anywhere; margin-bottom:6px }
 @media(max-width:359px) {
   #spells { grid-template-columns:repeat(2,minmax(0,1fr)) }
 }
+
+/* Wallet and player-funded transactions */
+header { flex-wrap:wrap; column-gap:clamp(8px,1.6vw,24px) }
+#connectWalletBtn { color:var(--gold); font-size:14px; padding-inline:12px }
+#connectWalletBtn.connected { color:#98f5c4; border-color:#c9a953; background:#11241f; font:500 13px var(--mono) }
+dialog.panel { overflow:auto; overscroll-behavior:contain }
+#walletModal { width:min(94vw,445px) }
+#walletList,#manualForm { display:grid; gap:10px; margin:16px 0; grid-template-columns:minmax(0,1fr) }
+#walletList button,#manualAddress { padding-inline:12px; overflow-wrap:anywhere }
+#manualForm { padding-top:16px; border-top:1px solid var(--edge) }
+#switchKub,#directTrial { width:100%; color:var(--gold) }
+#goldAltar,#crossChain { margin:16px 0; padding:clamp(10px,2vw,20px); overflow-wrap:anywhere; min-width:0 }
+#goldAltar { border:1px solid var(--gold); background:radial-gradient(ellipse at top,#60421c70,transparent 80%),#15111c; box-shadow:inset 0 0 22px #f5c45110 }
+#goldAltar h3,#goldAltar a,#usdtBalance,#walletStatus,#relics a { color:var(--gold) }
+#goldAltar .badges span { color:#ffe9a8; background:#43301c; line-height:1.7 }
+#crossChain { border-color:#9c79ee; background:linear-gradient(145deg,#30204c,#100d20) }
+#crossChain h3,#solProof { color:#dbcaff }
+#solQR { width:min(145px,100%) }
+#solProof,.chainActions { display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:center }
+#solCluster { background:var(--night); border:1px solid #9374bc; border-radius:8px; min-height:44px; padding:6px; font:inherit; max-width:100% }
+.chainActions>*,#relics article>*,#result button { max-width:100%; overflow-wrap:anywhere }
+#relics article { min-width:0 }
+#relics .selfMint { margin-top:0; font-size:14px; color:var(--gold) }
+#trialStatus,#goldStatus,#solStatus,#walletStatus { overflow-wrap:anywhere }
+#result>div,#crossChain>*,#goldAltar>* { min-width:0 }
+#solProof { padding:10px }
+#trialStatus:not(:empty) { margin-block:12px }
+@media(max-width:740px) {
+  header { row-gap:6px }
+  #connectWalletBtn { order:1; flex:1 0 100% }
+  #goldAltar .primary { font-size:16px; min-height:46px }
+  #crossChain .chainActions>* { flex:1 1 auto }
+  #crossChain #solCluster { flex-basis:100% }
+  #directTrial,#stampSol { padding-inline:8px; line-height:1.5 }
+}
+@media(max-width:359px) {
+  header .brand i { display:none }
+}

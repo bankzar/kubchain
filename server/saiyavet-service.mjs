@@ -6,7 +6,8 @@
 //   • RLP + EIP-155 legacy transaction signing, JSON-RPC client (used by the relayer + deploy.mjs)
 //   • a JS mirror of the contract's deterministic seed / yantra SVG / relic stats
 //   • the in-game Taba ledger: players spend ONLY earned Taba; the player pays 0 KUB because
-//     the relayer sponsors gas.
+//     the relayer sponsors gas (or the player self-submits the attestation from their own wallet).
+//   • KUB Mainnet (chainId 96) by default, USDT "Golden Altar Blessing" + Solana memo proof records.
 
 import { createHmac } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
@@ -512,17 +513,67 @@ export function contractAddressFrom(sender, nonce) {
 
 // ═════════════════════════════ JSON-RPC ═════════════════════════════
 let rpcId = 1;
-export async function rpcCall(rpcUrl, method, params = [], { fetchImpl = globalThis.fetch, timeoutMs = 8000 } = {}) {
-  const res = await fetchImpl(rpcUrl, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ jsonrpc: '2.0', id: rpcId++, method, params }),
-    signal: AbortSignal.timeout(timeoutMs),
-  });
-  if (!res.ok) throw new Error(`RPC ${method} HTTP ${res.status}`);
-  const json = await res.json();
-  if (json.error) throw new Error(`RPC ${method}: ${json.error.message ?? JSON.stringify(json.error)}`);
-  return json.result;
+const defaultSleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** JSON-RPC error returned by a node (e.g. a revert). Never retried on another endpoint. */
+export class RpcResponseError extends Error {
+  constructor(method, error) {
+    super(`RPC ${method}: ${error?.message ?? JSON.stringify(error)}`);
+    this.rpcError = error;
+  }
+}
+
+/**
+ * JSON-RPC call with endpoint fallback and rate-limit backoff.
+ *
+ * Public KUB RPCs sit behind Cloudflare; a venue's shared IP easily trips HTTP 403 (error 1006)
+ * or 429. Those responses are retried on the same endpoint with exponential backoff (honouring
+ * `Retry-After`, capped at `maxBackoffMs`), then the call moves on to `fallbackRpcUrl`.
+ * Network errors / 5xx switch endpoints straight away. JSON-RPC errors are returned as-is.
+ */
+export async function rpcCall(rpcUrl, method, params = [], {
+  fetchImpl = globalThis.fetch,
+  timeoutMs = 8000,
+  fallbackRpcUrl = null,
+  retries = 2,
+  backoffMs = 1000,
+  maxBackoffMs = 30_000,
+  sleep = defaultSleep,
+} = {}) {
+  const urls = [...new Set([rpcUrl, fallbackRpcUrl].filter(Boolean))];
+  let lastError = new Error(`RPC ${method}: no endpoint configured`);
+  for (const url of urls) {
+    for (let attempt = 0; attempt <= retries; attempt++) {
+      let res;
+      try {
+        res = await fetchImpl(url, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ jsonrpc: '2.0', id: rpcId++, method, params }),
+          signal: AbortSignal.timeout(timeoutMs),
+        });
+      } catch (err) {
+        lastError = new Error(`RPC ${method} ${err?.name === 'TimeoutError' ? 'timed out' : `failed: ${err?.message ?? err}`}`);
+        break; // network error → next endpoint
+      }
+      if (res.status === 403 || res.status === 429) {
+        lastError = Object.assign(new Error(`RPC ${method} HTTP ${res.status} (rate limited)`), { status: res.status });
+        if (attempt === retries) break;
+        const retryAfter = Number(res.headers?.get?.('retry-after'));
+        const wait = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : backoffMs * 2 ** attempt;
+        await sleep(Math.min(wait, maxBackoffMs));
+        continue;
+      }
+      if (!res.ok) {
+        lastError = Object.assign(new Error(`RPC ${method} HTTP ${res.status}`), { status: res.status });
+        break;
+      }
+      const json = await res.json();
+      if (json.error) throw new RpcResponseError(method, json.error);
+      return json.result;
+    }
+  }
+  throw lastError;
 }
 
 // ═════════════════════════════ Game catalog ═════════════════════════════
@@ -573,13 +624,17 @@ export const PATHS = Object.freeze([
 
 export const STARTER_TABA = 200;
 
-export function sumRelicStats(relicTypes) {
+/** Fixed bonus of the USDT "Golden Altar Blessing" (mirrors SaiyavetRelics.getPlayerRelicStats). */
+export const GOLDEN_BLESSING_STATS = Object.freeze({ ...ZERO_STATS, dmgBps: 1500, critBps: 1000, mpBonus: 20, voiceThresholdDeltaBps: -500 });
+
+export function sumRelicStats(relicTypes, { goldenBlessing = false } = {}) {
   const total = { ...ZERO_STATS };
   for (const type of new Set(relicTypes)) {
     const relic = RELIC_CATALOG[type];
     if (!relic) continue;
     for (const key of STAT_KEYS) total[key] += relic.stats[key];
   }
+  if (goldenBlessing) for (const key of STAT_KEYS) total[key] += GOLDEN_BLESSING_STATS[key];
   return total;
 }
 
@@ -609,6 +664,12 @@ export class ServiceError extends Error {
 const WALLET_RE = /^0x[0-9a-fA-F]{40}$/;
 const RUN_ID_RE = /^[A-Za-z0-9:_.\-]{1,128}$/;
 const HEX32_RE = /^0x[0-9a-fA-F]{64}$/;
+const SOLANA_SIG_RE = /^[1-9A-HJ-NP-Za-km-z]{32,128}$/;
+export const SOLANA_CLUSTERS = Object.freeze(['mainnet-beta', 'devnet']);
+export const PROOF_KINDS = Object.freeze(['kub-tx', 'usdt-blessing', 'solana-seal']);
+/** Every field POST /record-proof accepts. Anything else is rejected. */
+export const PROOF_FIELDS = Object.freeze(['wallet', 'kind', 'txHash', 'cluster', 'solanaAddress', 'runId', 'seed', 'titleTh']);
+const MAX_PROOFS_PER_LIST = 50;
 
 /** Any field that hints at money is refused: SAIYAVET never charges KUB/USDT/THB. */
 export const PAYMENT_FIELDS = Object.freeze([
@@ -693,27 +754,88 @@ export function loadDeployConfig(path = DEPLOY_CONFIG_PATH) {
   }
 }
 
-function resolveRuntimeConfig(env, deployConfig) {
-  const testnet = deployConfig.networks?.testnet ?? {};
-  const contractAddressRaw = env.SAIYAVET_CONTRACT_ADDRESS || testnet.contractAddress || null;
-  const contractAddress = contractAddressRaw && WALLET_RE.test(contractAddressRaw) ? toChecksumAddress(contractAddressRaw) : null;
+export const SUPPORTED_NETWORKS = Object.freeze(['mainnet', 'testnet', 'local']);
+
+/** Built-in network defaults; contracts/deploy-config.json values (when non-null) override them. */
+export const NETWORK_DEFAULTS = Object.freeze({
+  mainnet: Object.freeze({
+    name: 'KUB Mainnet', rpcUrl: 'https://rpc.bitkubchain.io', fallbackRpcUrl: 'https://rpc.kubchain.io',
+    chainId: 96, explorerUrl: 'https://www.kubscan.com', currency: 'KUB',
+    usdtAddress: '0x21CdC3706B8C7B1836Df0E533Dd884069521350B', usdtDecimals: 6, usdtBlessingPriceUnits: '10000',
+  }),
+  testnet: Object.freeze({
+    name: 'KUB Testnet', rpcUrl: 'https://rpc-testnet.bitkubchain.io', fallbackRpcUrl: null,
+    chainId: 25925, explorerUrl: 'https://testnet.kubscan.com', currency: 'tKUB',
+    usdtAddress: null, usdtDecimals: 6, usdtBlessingPriceUnits: '10000',
+  }),
+  local: Object.freeze({
+    name: 'Local EVM (Anvil / Hardhat)', rpcUrl: 'http://127.0.0.1:8545', fallbackRpcUrl: null,
+    chainId: 31337, explorerUrl: null, currency: 'ETH',
+    usdtAddress: null, usdtDecimals: 6, usdtBlessingPriceUnits: '10000',
+  }),
+});
+
+const definedOnly = (obj) => Object.fromEntries(Object.entries(obj ?? {}).filter(([, v]) => v !== null && v !== undefined && v !== ''));
+const checksumOrNull = (value) => (typeof value === 'string' && WALLET_RE.test(value) ? toChecksumAddress(value) : null);
+
+/** Format integer base units as a decimal string, e.g. (10000, 6) → "0.01". */
+export function formatUnits(units, decimals) {
+  const digits = BigInt(units).toString().padStart(decimals + 1, '0');
+  if (!decimals) return digits;
+  const whole = digits.slice(0, -decimals);
+  const frac = digits.slice(-decimals).replace(/0+$/, '');
+  return frac ? `${whole}.${frac}` : whole;
+}
+
+export function resolveRuntimeConfig(env = {}, deployConfig = {}) {
+  const requested = env.SAIYAVET_NETWORK || deployConfig.defaultNetwork || 'mainnet';
+  const networkName = SUPPORTED_NETWORKS.includes(requested) ? requested : 'mainnet';
+  if (requested !== networkName) console.warn(`[saiyavet] unknown SAIYAVET_NETWORK "${requested}", using mainnet`);
+  const net = { ...NETWORK_DEFAULTS[networkName], ...definedOnly(deployConfig.networks?.[networkName]) };
+
+  const contractAddress = checksumOrNull(env.SAIYAVET_CONTRACT_ADDRESS || net.contractAddress || null);
   const relayerKey = env.RELAYER_PRIVATE_KEY || env.DEPLOYER_PRIVATE_KEY || null;
   const attestorKey = env.ATTESTOR_PRIVATE_KEY || relayerKey || DEV_ATTESTOR_KEY;
   const wantsSim = env.SAIYAVET_MODE === 'local-sim';
-  const mode = !wantsSim && contractAddress && relayerKey ? 'testnet' : 'local-sim';
+  // On-chain relaying needs a deployed contract + a funded relayer key. Otherwise the server keeps
+  // working as 'local-sim' but still reports the target chain (KUB Mainnet by default).
+  const mode = !wantsSim && contractAddress && relayerKey ? networkName : 'local-sim';
+  const explorer = env.SAIYAVET_EXPLORER_URL || net.explorerUrl || null;
+  const priceUnits = /^\d{1,30}$/.test(String(net.usdtBlessingPriceUnits ?? '')) ? String(net.usdtBlessingPriceUnits) : '10000';
   return {
     mode,
-    chainId: Number(env.SAIYAVET_CHAIN_ID || testnet.chainId || 25925),
-    rpcUrl: env.SAIYAVET_RPC_URL || testnet.rpcUrl || 'https://rpc-testnet.bitkubchain.io',
-    explorerUrl: (env.SAIYAVET_EXPLORER_URL || testnet.explorerUrl || 'https://testnet.kubscan.com').replace(/\/$/, ''),
-    currency: testnet.currency || 'tKUB',
+    networkName,
+    networkLabel: net.name,
+    chainId: Number(env.SAIYAVET_CHAIN_ID || net.chainId),
+    rpcUrl: env.SAIYAVET_RPC_URL || net.rpcUrl,
+    fallbackRpcUrl: env.SAIYAVET_FALLBACK_RPC_URL || net.fallbackRpcUrl || null,
+    explorerUrl: explorer ? explorer.replace(/\/$/, '') : null,
+    currency: net.currency,
     contractAddress,
+    usdtAddress: checksumOrNull(env.SAIYAVET_USDT_ADDRESS || net.usdtAddress || null),
+    usdtDecimals: Number(net.usdtDecimals ?? 6),
+    usdtBlessingPriceUnits: priceUnits,
     defaultPlayerWallet: deployConfig.defaultPlayerWallet || '0xF9aeDa8DD4E7ff4F1Ef1312920050DC2f50Ee387',
-    relayerKey: mode === 'testnet' ? relayerKey : null,
+    relayerKey: mode !== 'local-sim' ? relayerKey : null,
     attestorKey,
     attestorIsDevKey: attestorKey === DEV_ATTESTOR_KEY,
     starterTaba: Number(env.SAIYAVET_STARTER_TABA) >= 160 ? Number(env.SAIYAVET_STARTER_TABA) : STARTER_TABA,
   };
+}
+
+function solanaConfig(env) {
+  const cluster = SOLANA_CLUSTERS.includes(env.SOLANA_CLUSTER) ? env.SOLANA_CLUSTER : 'mainnet-beta';
+  return {
+    cluster,
+    rpcUrl: env.SOLANA_RPC_URL || 'https://api.mainnet-beta.solana.com',
+    devnetRpcUrl: 'https://api.devnet.solana.com',
+    explorerUrl: 'https://solscan.io',
+    memoProgramId: 'MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr',
+  };
+}
+
+export function solscanTxUrl(signature, cluster) {
+  return `https://solscan.io/tx/${signature}${cluster === 'devnet' ? '?cluster=devnet' : ''}`;
 }
 
 // ═════════════════════════════ Service ═════════════════════════════
@@ -754,7 +876,13 @@ export function createSaiyavetService(options = {}) {
     if (!state.players[key]) {
       state.players[key] = { wallet, tabaBalance: cfg.starterTaba, relics: [], inscriptions: [] };
     }
-    return state.players[key];
+    const p = state.players[key];
+    // Older persisted state files predate the proof fields.
+    p.goldenBlessing ??= false;
+    p.goldenBlessingTx ??= null;
+    p.solanaSeals ??= [];
+    p.kubTxHashes ??= [];
+    return p;
   }
 
   function claimRun(key) {
@@ -762,6 +890,11 @@ export function createSaiyavetService(options = {}) {
       throw new ServiceError(409, 'RUN_ALREADY_CONSUMED', 'This runId was already used. Each attestation can be submitted only once.');
     }
     state.consumedRuns[key] = 'pending';
+  }
+
+  /** Mirror of SaiyavetRelics.getPlayerRelicStats: owned relics + Golden Altar Blessing. */
+  function playerStats(p) {
+    return sumRelicStats(p.relics.map((r) => r.relicType), { goldenBlessing: p.goldenBlessing });
   }
 
   function ownedView(p) {
@@ -776,13 +909,43 @@ export function createSaiyavetService(options = {}) {
   }
 
   function explorerFor(txHash, wallet, relayed) {
+    if (!cfg.explorerUrl) return null;
     return relayed ? `${cfg.explorerUrl}/tx/${txHash}` : `${cfg.explorerUrl}/address/${wallet}`;
+  }
+
+  const rpc = (method, params, opts = {}) =>
+    rpcCall(cfg.rpcUrl, method, params, { fetchImpl, timeoutMs: 8000, fallbackRpcUrl: cfg.fallbackRpcUrl, ...opts });
+
+  function proofView(p) {
+    return {
+      goldenBlessing: p.goldenBlessing,
+      goldenBlessingTx: p.goldenBlessingTx,
+      solanaSeals: p.solanaSeals.slice(-10),
+      kubTxHashes: p.kubTxHashes.slice(-10),
+    };
+  }
+
+  /**
+   * When a contract is configured, confirm the blessing on-chain via `hasGoldenBlessing(wallet)`.
+   * Returns 'on-chain' | 'unverified' (no contract / RPC down), or throws if the chain says no.
+   */
+  async function verifyBlessing(wallet) {
+    if (!cfg.contractAddress) return 'unverified';
+    let result;
+    try {
+      const data = encodeFunctionCall('hasGoldenBlessing(address)', ['address'], [wallet]);
+      result = await rpc('eth_call', [{ to: cfg.contractAddress, data }, 'latest'], { retries: 1 });
+    } catch (err) {
+      console.warn('[saiyavet] could not verify Golden Blessing on-chain:', err.message);
+      return 'unverified';
+    }
+    if (typeof result === 'string' && /^0x0*1$/.test(result)) return 'on-chain';
+    throw new ServiceError(409, 'BLESSING_NOT_ON_CHAIN', 'hasGoldenBlessing(wallet) is false on-chain. Wait for the transaction to confirm, then retry.');
   }
 
   /** Relayer: the server pays gas, so the player never needs KUB. */
   async function relay(data) {
     const run = async () => {
-      const rpc = (m, p) => rpcCall(cfg.rpcUrl, m, p, { fetchImpl, timeoutMs: 8000 });
       const [nonce, gasPrice] = await Promise.all([rpc('eth_getTransactionCount', [relayerAddress, 'pending']), rpc('eth_gasPrice')]);
       const gasEstimate = await rpc('eth_estimateGas', [{ from: relayerAddress, to: cfg.contractAddress, data, value: '0x0' }]);
       const gasLimit = (BigInt(gasEstimate) * 12n) / 10n + 10_000n;
@@ -799,7 +962,7 @@ export function createSaiyavetService(options = {}) {
   }
 
   async function submit(kind, callData, fallbackHash) {
-    if (cfg.mode !== 'testnet') return { txHash: fallbackHash, chainStatus: 'simulated', simulated: true };
+    if (cfg.mode === 'local-sim') return { txHash: fallbackHash, chainStatus: 'simulated', simulated: true };
     try {
       const txHash = await relay(callData);
       return { txHash, chainStatus: 'relayed', simulated: false };
@@ -819,12 +982,18 @@ export function createSaiyavetService(options = {}) {
       return {
         ok: true,
         name: 'ไสยเวทย์ (SAIYAVET)',
+        network: cfg.networkName,
+        networkName: cfg.networkLabel,
         chainId: cfg.chainId,
         rpcUrl: cfg.rpcUrl,
+        fallbackRpcUrl: cfg.fallbackRpcUrl,
         explorerUrl: cfg.explorerUrl,
         currency: cfg.currency,
         contractAddress: cfg.contractAddress,
         mode: cfg.mode,
+        // Players can send mintRelicSelf / inscribeTrialSelf themselves once a contract exists
+        // and the server signs with the contract's real issuer key.
+        selfSubmit: Boolean(cfg.contractAddress) && !cfg.attestorIsDevKey,
         defaultPlayerWallet: cfg.defaultPlayerWallet,
         attestor: attestorAddress,
         relayer: relayerAddress,
@@ -838,6 +1007,16 @@ export function createSaiyavetService(options = {}) {
           payments: false,
           randomRewards: false,
         },
+        usdt: {
+          address: cfg.usdtAddress,
+          decimals: cfg.usdtDecimals,
+          blessingPriceUnits: cfg.usdtBlessingPriceUnits,
+          blessingPriceDisplay: formatUnits(cfg.usdtBlessingPriceUnits, cfg.usdtDecimals),
+          symbol: 'USDT',
+          utility: 'golden-altar-blessing',
+          blessingStats: { ...GOLDEN_BLESSING_STATS },
+        },
+        solana: solanaConfig(env),
         sponsors: {
           kubChain: true,
           tencentConfigured: ai.tencentConfigured,
@@ -855,11 +1034,96 @@ export function createSaiyavetService(options = {}) {
         wallet,
         tabaBalance: p.tabaBalance,
         ownedRelics: ownedView(p),
-        onChainStats: sumRelicStats([...owned]),
+        onChainStats: playerStats(p),
         relicsCatalog: RELIC_CATALOG.map((r) => ({
           ...r, stats: { ...r.stats }, owned: owned.has(r.relicType), affordable: p.tabaBalance >= r.tabaCost, kubCost: '0',
         })),
         inscriptions: p.inscriptions.slice(-10),
+        ...proofView(p),
+      };
+    },
+
+    /**
+     * Record a wallet-signed proof the frontend broadcast itself: a KUB Mainnet tx, the USDT
+     * Golden Altar Blessing tx, or a Solana memo "cross-chain seal".
+     */
+    async recordProof(body = {}) {
+      const unknown = Object.keys(body).filter((k) => !PROOF_FIELDS.includes(k));
+      if (unknown.length) {
+        throw new ServiceError(400, 'UNKNOWN_FIELD', `Unknown field(s): ${unknown.slice(0, 5).join(', ')}`, { allowed: [...PROOF_FIELDS] });
+      }
+      const wallet = requireWallet(body.wallet, null);
+      const kind = body.kind;
+      if (!PROOF_KINDS.includes(kind)) {
+        throw new ServiceError(400, 'INVALID_KIND', `kind must be one of ${PROOF_KINDS.join(', ')}`);
+      }
+      const txHash = typeof body.txHash === 'string' ? body.txHash.trim() : '';
+      if (kind === 'solana-seal' ? !SOLANA_SIG_RE.test(txHash) : !HEX32_RE.test(txHash)) {
+        throw new ServiceError(
+          400,
+          'INVALID_TX_HASH',
+          kind === 'solana-seal' ? 'txHash must be a base58 Solana signature' : 'txHash must be a 0x-prefixed 32-byte hash',
+        );
+      }
+      if (body.cluster !== undefined && !SOLANA_CLUSTERS.includes(body.cluster)) {
+        throw new ServiceError(400, 'INVALID_CLUSTER', `cluster must be one of ${SOLANA_CLUSTERS.join(', ')}`);
+      }
+      if (body.solanaAddress !== undefined && (typeof body.solanaAddress !== 'string' || !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(body.solanaAddress))) {
+        throw new ServiceError(400, 'INVALID_SOLANA_ADDRESS', 'solanaAddress must be a base58 Solana public key');
+      }
+      const runId = body.runId === undefined ? null : requireRunId(body.runId);
+      if (body.seed !== undefined && (typeof body.seed !== 'string' || !HEX32_RE.test(body.seed))) {
+        throw new ServiceError(400, 'INVALID_FIELD', 'seed must be bytes32 hex');
+      }
+      const seed = body.seed === undefined ? null : body.seed.toLowerCase();
+      let titleTh = null;
+      if (body.titleTh !== undefined) {
+        if (typeof body.titleTh !== 'string' || body.titleTh.length > 160) {
+          throw new ServiceError(400, 'INVALID_FIELD', 'titleTh must be a string of at most 160 characters');
+        }
+        const verdict = checkText(body.titleTh);
+        if (!verdict.safe) {
+          throw new ServiceError(422, 'SAFETY_BLOCKED', 'titleTh contains blocked third-party IP or cultural/religious terms.', {
+            categories: [...new Set(verdict.hits.map((h) => h.category))],
+          });
+        }
+        titleTh = body.titleTh;
+      }
+
+      const p = player(wallet);
+      const at = new Date(now()).toISOString();
+      let explorerUrl;
+      let verification = 'unverified';
+      if (kind === 'solana-seal') {
+        const cluster = body.cluster ?? solanaConfig(env).cluster;
+        explorerUrl = solscanTxUrl(txHash, cluster);
+        if (!p.solanaSeals.some((s) => s.signature === txHash)) {
+          p.solanaSeals.push({ signature: txHash, cluster, explorerUrl, solanaAddress: body.solanaAddress ?? null, runId, seed, titleTh, at });
+          if (p.solanaSeals.length > MAX_PROOFS_PER_LIST) p.solanaSeals.splice(0, p.solanaSeals.length - MAX_PROOFS_PER_LIST);
+        }
+      } else {
+        const hash = txHash.toLowerCase();
+        explorerUrl = cfg.explorerUrl ? `${cfg.explorerUrl}/tx/${hash}` : null;
+        if (kind === 'usdt-blessing') {
+          verification = await verifyBlessing(wallet);
+          p.goldenBlessing = true;
+          p.goldenBlessingTx ??= hash;
+        }
+        if (!p.kubTxHashes.some((t) => t.txHash === hash)) {
+          p.kubTxHashes.push({ txHash: hash, kind, chainId: cfg.chainId, explorerUrl, runId, seed, titleTh, at });
+          if (p.kubTxHashes.length > MAX_PROOFS_PER_LIST) p.kubTxHashes.splice(0, p.kubTxHashes.length - MAX_PROOFS_PER_LIST);
+        }
+      }
+      persist();
+      return {
+        ok: true,
+        wallet,
+        kind,
+        txHash: kind === 'solana-seal' ? txHash : txHash.toLowerCase(),
+        explorerUrl,
+        verification,
+        ...proofView(p),
+        onChainStats: playerStats(p),
       };
     },
 
@@ -920,7 +1184,7 @@ export function createSaiyavetService(options = {}) {
           simulated: chain.simulated,
           ...(chain.relayError ? { relayError: chain.relayError } : {}),
           mode: cfg.mode,
-          onChainStats: sumRelicStats(p.relics.map((r) => r.relicType)),
+          onChainStats: playerStats(p),
           attestationSignature: signature,
           attestation: {
             primaryType: 'MintRelic', domain: { name: EIP712_NAME, version: EIP712_VERSION, ...domain },

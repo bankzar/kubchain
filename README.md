@@ -11,6 +11,8 @@
 
 ## Visual Showcase · ภาพประกอบเกม
 
+![SAIYAVET 16:9 Showcase Cover](./public/game/assets/art/cover-16x9.png)
+
 | ฉากหลังสังเวียน (Shrine Arena) | บอส: ท้าวเงาแล้ง (Boss) |
 | :---: | :---: |
 | ![Shrine Arena](./public/game/assets/art/arena-shrine.png) | ![Boss Thao Ngao Laeng](./public/game/assets/art/boss-thao-ngao-laeng.png) |
@@ -28,7 +30,7 @@
 ## Game Overview · แนวคิดและระบบการเล่นหลัก
 
 ผู้เล่นสวมบทบาทจอมขมังเวทย์เผชิญหน้ากับ **ท้าวเงาแล้ง** (บอส 3 เฟส) โดยสามารถเลือกเล่นได้ทั้ง:
-1. **โหมดเนื้อเรื่อง / สังเวียนบอส (`เข้าสู่สังเวียน`)** — สู้บอสจริง บริหาร HP / MP / ค่าเงามืด (`Shadow 0–100`) ปัดป้องท่าโจมตีเมื่อขึ้นสัญญาณเตือน แล้วจารึกผลการรบเป็นยันต์ดิจิทัลบน **KUB Chain Testnet**
+1. **โหมดเนื้อเรื่อง / สังเวียนบอส (`เข้าสู่สังเวียน`)** — สู้บอสจริง บริหาร HP / MP / ค่าเงามืด (`Shadow 0–100`) ปัดป้องท่าโจมตีเมื่อขึ้นสัญญาณเตือน แล้วจารึกผลการรบเป็นยันต์ดิจิทัลบน **KUB Mainnet (`Chain ID 96`)** พร้อมรับ **Solana Cross-Chain Spirit Seal** คู่กัน
 2. **โหมดฝึกซ้อม (`ลานฝึกอาคม · โหมดซ้อมอิสระ`)** — ออกแบบมาสำหรับซ้อมมือ ซ้อมเสียง และเดโมบนเวที:
    - **HP / MP ไม่ลด · บอสไม่โจมตี · ไม่บันทึกขึ้นเชน**
    - **Pinned Drill Card**: คลิกคาถาใดก็ได้เพื่อปักหมุดดูลำดับมุทรา + คำร่าย + กดปุ่ม `ล้างลำดับท่า` (`resetSeals`) ได้ทันที
@@ -103,6 +105,16 @@
 
 ---
 
+## Web3, USDT Utility & Solana Cross-Chain ("อาคมสองภพ")
+
+- **Multi-Wallet Connect (`public/game/web3-kub.js`)**: ค้นหา **EIP-6963** อัตโนมัติ (รองรับ **KUB Wallet**, MetaMask, Rabby, OKX Wallet) สลับเข้า **KUB Mainnet (`Chain ID 96`, RPC `https://rpc.bitkubchain.io` + fallback `https://rpc.kubchain.io`)**, ส่งธุรกรรมแบบ Legacy `type: 0` พร้อม `eth_gasPrice` จริง และหน่วง polling `12 วินาที` (+ backoff 403/429) กัน Cloudflare rate limit
+- **Player Self-Submit + Relayer (`contracts/SaiyavetRelics.sol`)**: นอกจากฝั่ง Relayer จ่ายแก๊สให้ ผู้เล่นที่เชื่อมกระเป๋ายังกด **`mintRelicSelf`** และ **`inscribeTrialSelf`** ขึ้น **KUB Mainnet** เองได้ทันที
+- **USDT In-Game Utility — พานครูทองคำ (`0.01 USDT` บน KUB Mainnet)**:
+  - ใช้ Bridged **USDT** (`0x21CdC3706B8C7B1836Df0E533Dd884069521350B`, 6 decimals) ปลดล็อกบัฟถาวร **DMG +15% · Crit +10% · Max MP +20 · Voice Threshold −5%**
+  - ปฏิบัติตามมาตรฐานความปลอดภัยครบขั้นตอน: อ่าน `decimals()` → เช็ก `balanceOf` → **Tether approve-0 reset** → `approve(0.01 USDT)` → `unlockGoldenBlessing` บนสัญญา (ใช้ low-level call รองรับ USDT ที่ไม่คืน `bool`) → ยืนยัน `hasGoldenBlessing` บนเชน + แสดงลิงก์ `kubscan.com/tx/...`
+- **Solana Cross-Chain Seal (`public/game/web3-solana.js`)**:
+  - เชื่อม **Phantom / Solflare** จารึกตราข้ามภพผ่าน **SPL Memo Program v2** (`MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr`) บันทึกอ้างอิง KUB Contract, Seed, สายวิชา และแต้มตบะ ลง **Solana** (`Devnet` / `Mainnet`) แสดงลิงก์ **Solscan** พร้อม QR Code คู่กับ **KUBScan** ในหน้าสรุปผล
+
 ## Equipment Relics NFT (Soulbound · 0 KUB · Gas Sponsored)
 
 ผู้เล่นชนะการต่อสู้หรือจารึกผลการรบเพื่อรับ **แต้มตบะ (Taba)** (แต้มในเกมล้วน ไม่มีมูลค่าเป็นเงิน) แล้วนำไปหลอม **Relic NFT (ERC-721 / ERC-5192 Soulbound)** บน KUB Chain โดย **Relayer จ่ายค่า Gas ให้ทั้งหมด (0 KUB)** — ออกแบบให้ **ลดเกณฑ์ความเหมือนของเสียงและท่ามือได้จริง** รวมถึงเพิ่ม Crit / DMG / ATK / DEF / MP / Summon:
@@ -124,7 +136,9 @@
 public/game/                Frontend (served at / by Node server)
   index.html                4 views (Intro, Battle + Practice Mode, Relic Shrine, Victory + QR)
   styles.css                Thai Dark Fantasy responsive layout & accessibility
-  app.js                    UI state machine, Practice Mode drills, combat & blockchain shrine bindings
+  app.js                    UI state machine, Practice Mode, Voice Gauge, wallet & cross-chain UI bindings
+  web3-kub.js               Zero-dep EIP-6963 wallet discovery, legacy TXs, USDT approve-0 flow & receipt backoff
+  web3-solana.js            Phantom / Solflare Memo v2 cross-chain seal & Solscan QR proof generator
   vfx-engine.js             15 bespoke layered Canvas 2D spell, spirit & summon cut-in VFX
   audio.js                  Web Audio SFX engine (voice limiter, 28% mic ducking, mute, synth fallback)
   yantra-svg.js             Geometric yantra SVG renderer & deterministic QR code generator
@@ -137,7 +151,7 @@ public/game/                Frontend (served at / by Node server)
     mic-gate.js             Adaptive hall noise-gate controller
     mic-worklet.js          AudioWorklet processor (`saiyavet-mic-gate`)
   assets/
-    art/                    9 original PNG artworks (arena, boss, 2 summons, 1 spirit, 4 relics)
+    art/                    10 original PNG artworks (16:9 cover, arena, boss, 2 summons, 1 spirit, 4 relics)
     audio/                  22 mastered CC0 .mp3 SFX + ATTRIBUTION.md
   vendor/                   MediaPipe Tasks Vision local ESM & WASM binaries
   models/                   `hand_landmarker.task` local hand landmark model
@@ -147,13 +161,16 @@ server/                     Zero-dependency Node 22+ HTTP server + API
   ai-sponsors.mjs           Tencent Cloud TokenHub (Hunyuan) + ElevenLabs, with deterministic fallbacks
   safety-filter.mjs         Blocks third-party IP + ethnic/religious terms on every AI input/output
 contracts/
-  SaiyavetRelics.sol        Soulbound ERC-721/ERC-5192 relics + trial inscription registry (no imports)
-  deploy-config.json        KUB Testnet (25925) + local EVM (31337) settings
-  deploy.mjs                Zero-dependency status / compile / deploy tool
+  SaiyavetRelics.sol        Soulbound ERC-721/ERC-5192 + USDT Golden Blessing + Self-submit (`istanbul`)
+  deploy-config.json        KUB Mainnet (96) + KUB Testnet (25925) + local EVM (31337) settings
+  deploy.mjs                Zero-dependency status / compile (`istanbul`) / deploy tool
+api/saiyavet/
+  [...path].mjs             Vercel serverless wrapper reusing a shared `createApp()` singleton
+vercel.json                 Vercel static `public/game` + API bundle + camera/mic Permissions-Policy
 design-system/saiyavet/     Design system MASTER guide, CSS tokens & JSON tokens
 tests/
   engine.test.mjs           56 unit/simulation tests (mudra, speech, CastController, combat, compliance)
-  api.test.mjs              31 API, crypto, safety-filter & compliance tests (Total: 87 tests)
+  api.test.mjs              48 API, crypto, safety-filter, istanbul EVM, USDT & Vercel tests (Total: 104 tests)
 ```
 
 ---
@@ -165,7 +182,7 @@ tests/
 ```powershell
 cd D:\naruto\saiyavet
 npm run dev                  # starts http://localhost:4199 (or: node server/index.mjs)
-npm test                     # runs all 87 tests across tests/engine.test.mjs & tests/api.test.mjs
+npm test                     # runs all 104 tests across tests/engine.test.mjs & tests/api.test.mjs
 ```
 
 With no keys configured, the server runs in **`local-sim`** mode. The Taba ledger, EIP-712 attestations (signed with a public dev key) and the deterministic yantra seed all work identically to on-chain execution. Transaction hashes are deterministic local hashes and responses carry `simulated: true`.
@@ -177,7 +194,7 @@ With no keys configured, the server runs in **`local-sim`** mode. The Taba ledge
 | Clause | How SAIYAVET complies |
 |---|---|
 | **2(a) no token sale / ICO / revenue share** | No fungible token exists. Relics are soulbound NFTs with no monetary value: `locked()` is always `true`, and `transferFrom`, `safeTransferFrom`, `approve` and `setApprovalForAll` all revert with `Soulbound()`. |
-| **2(b) Thai SEC MOP: no payment** | The contract has **no `payable` function** and no `receive`/`fallback`, so any KUB sent to it reverts. `KUB_PRICE = 0`. The API rejects any request carrying `value`, `price`, `kub`, `usdt`, `thb`, `payment…` and similar fields (`400 PAYMENT_NOT_ALLOWED`). Relics cost only earned off-chain Taba. The server's relayer pays gas, so players pay **0 KUB**. |
+| **2(b) Thai SEC MOP: 0 KUB gameplay** | The contract has **no `payable` function** and no `receive`/`fallback`, so any native KUB sent to it reverts. `KUB_PRICE = 0`. The 4 core Relics cost only earned off-chain Taba (and relayer sponsors gas). Optional Golden Altar Blessing uses fixed `0.01 USDT` utility (`unlockGoldenBlessing`) with `SAFE` transfer verification; `mint-relic` and `inscribe` reject any native payment fields (`400 PAYMENT_NOT_ALLOWED`). |
 | **2(c) no gambling / gacha / lootbox** | Relic stats are fixed per `relicType` and written at deploy. There is no setter and no randomness opcode. Trial seeds are `keccak256` of the trial inputs and only drive cosmetic yantra art. Taba rewards are deterministic too (`tabaRewardForTrial`). |
 | **2(d) no third-party IP, no religious/ethnic defamation** | Brand-new codebase separated from all prior demos. `server/safety-filter.mjs` screens chant text, Tencent outputs (titles, lore, taunts) and TTS text, blocking third-party anime/wizard terms, ethnic labels, and real Buddhist chants/rites. Unsafe AI output is replaced with pre-written original lines. The yantra SVG uses pure geometry with no script glyphs. |
 
@@ -185,29 +202,24 @@ With no keys configured, the server runs in **`local-sim`** mode. The Taba ledge
 
 ## Sponsor Integrations
 
-1. **KUB Chain (`Testnet Chain ID: 25925`):** `contracts/SaiyavetRelics.sol` (Soulbound ERC-721 + ERC-5192 + on-chain trial inscription + deterministic pure-Solidity `renderYantraSVG`) relayed via backend relayer so users need **0 KUB** to play or forge.
-2. **Tencent Cloud TokenHub (`hunyuan-turbos-latest`):** Powers `/api/saiyavet/boss-director` (adaptive Thai boss taunts & strategy based on combat telemetry) and `/api/saiyavet/inscribe` (unique Thai battle lore & title), wrapped with `safety-filter.mjs` and deterministic offline fallbacks.
-3. **ElevenLabs (`eleven_v3`):** Proxied via `/api/saiyavet/tts` to voice dramatic Thai boss/narrator announcements when `ELEVENLABS_API_KEY` is configured, gracefully falling back to client audio when offline.
+1. **KUB Chain Mainnet (`Chain ID: 96`):** `contracts/SaiyavetRelics.sol` (Soulbound ERC-721 + ERC-5192 + USDT Golden Blessing + on-chain trial inscription + deterministic `renderYantraSVG`, compiled with **`evmVersion: "istanbul"`**).
+2. **USDT on KUB (`0x21CdC3706B8C7B1836Df0E533Dd884069521350B`):** Powers optional **"พานครูทองคำ (Golden Altar Blessing · 0.01 USDT)"** permanent buff with `approve(0)` guard and return-less Tether `transferFrom` support.
+3. **Solana Cross-Chain (`MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr`):** Phantom / Solflare integration inscribing **KUB × Solana** victory proofs onto Solana with Solscan + QR verification.
+4. **Tencent Cloud TokenHub (`hunyuan-turbos-latest`):** Powers `/api/saiyavet/boss-director` and `/api/saiyavet/inscribe` lore generation, wrapped with `safety-filter.mjs` and deterministic fallbacks.
+5. **ElevenLabs (`eleven_v3`):** Proxied via `/api/saiyavet/tts` for dramatic Thai voice cues, falling back gracefully when offline.
 
 ---
 
 ## Smart Contract: `contracts/SaiyavetRelics.sol`
 
-Solidity `^0.8.24`, self-contained (no OpenZeppelin), compiled with `evmVersion: paris` (no `PUSH0` opcode, for KUB Chain compatibility).
+Solidity `^0.8.24`, self-contained (no OpenZeppelin), compiled with **`evmVersion: istanbul`** (rejects `PUSH0`/`MCOPY`/`TSTORE` for KUB Mainnet compatibility).
 
-* **Roles**: `owner` (admin and pause), `issuer` (the game server key that signs EIP-712 attestations), `isRelayer[...]` (accounts allowed to submit and pay gas). `Pausable`.
-* **EIP-712 domain** is `SaiyavetRelics` / version `1` / chainId / contract address.
-  * `MintRelic(address player,uint8 relicType,bytes32 runId,uint64 deadline)`
-  * `InscribeTrial(address player,uint8 path,uint8 bossId,uint16 sealMask,bytes32 chantHash,uint32 durationMs,bytes32 runId,uint64 deadline)`
-* **Replay protection**: `consumedRun[runId]` and a `deadline`. ECDSA uses `ecrecover` with low-s and v checks.
-* `mintRelicWithAttestation(player, relicType, runId, deadline, sig)`: one relic of each type per player, emits `Transfer` + `Locked` + `RelicMinted`.
-* `inscribeTrial(player, path, bossId, sealMask, chantHash, durationMs, runId, deadline, sig)`: computes
-  `seed = keccak256(abi.encode(chainid, this, player, path, bossId, sealMask, chantHash, durationMs, runId))` and emits `TrialInscribed`.
-* `getPlayerRelicStats(player)`: sums the stats of every relic the player owns (soulbound relics are always equipped).
-* `renderYantraSVG(seed, path)`: `pure`, returns geometric SVG. `inscriptionSVG(id)` and `tokenURI` are fully on-chain (base64 JSON).
-* `locked(uint256) external pure returns (bool)` always returns `true` (ERC-5192). `supportsInterface` covers `165`, `721`, `721-Metadata`, and `5192`.
+* **Roles**: `owner`, `issuer` (backend EIP-712 signer), `treasury`, `usdtToken`, `isRelayer[...]`. `Pausable`. Zero `payable` functions.
+* **Relayer & Self-Submit paths**: `mintRelicWithAttestation` / `mintRelicSelf` and `inscribeTrial` / `inscribeTrialSelf`.
+* **USDT Golden Altar Blessing**: `unlockGoldenBlessing(bytes32 runId)` pulls `usdtBlessingPrice` (`10_000` = `0.01 USDT`) via low-level `transferFrom` safe for return-less USDT, unlocks permanent `+1500 dmgBps`, `+1000 critBps`, `+20 mpBonus`, `-500 voiceThresholdDeltaBps`.
+* `renderYantraSVG(seed, path)`: `pure`, returns geometric SVG. `locked(uint256)` always returns `true` (ERC-5192).
 
-**Verified on local EVM before handoff:** The contract compiled cleanly with `solc 0.8.28` with zero warnings (14.7 KB runtime), deployed via `deploy.mjs`, relayed live mint + inscription txs, matched `renderYantraSVG` output byte-for-byte with JS across 25/25 seeds, and reverted replays, forged signatures, unauthorized relayers, transfers, and direct KUB sends.
+**Verified on `istanbul` local EVM:** Compiles with `solc 0.8.28` (`evmVersion: istanbul`) with zero warnings (**17,108 bytes** runtime, limit 24,576 bytes). Verified against `chainId: 96` EVM including Tether return-less `transferFrom` mock, `mintRelicSelf`, `inscribeTrialSelf`, `getPlayerRelicStats`, and revert guards.
 
 ---
 
@@ -215,8 +227,9 @@ Solidity `^0.8.24`, self-contained (no OpenZeppelin), compiled with `evmVersion:
 
 | Route | Body / query | Response |
 |---|---|---|
-| `GET config` | — | `{ ok, chainId: 25925, rpcUrl, explorerUrl, contractAddress, mode: 'local-sim'\|'testnet', sponsors: { kubChain, tencentConfigured, elevenLabsConfigured }, attestor, relayer, eip712, economy }` |
-| `GET relics?wallet=0x…` | wallet optional (falls back to default wallet) | `{ ok, wallet, tabaBalance, ownedRelics[], relicsCatalog[], onChainStats, inscriptions[] }` |
+| `GET config` | — | `{ ok, network, chainId: 96, rpcUrl, fallbackRpcUrl, explorerUrl, contractAddress, mode, usdt, solana, sponsors, attestor, relayer, eip712, economy }` |
+| `GET relics?wallet=0x…` | wallet optional (falls back to default wallet) | `{ ok, wallet, tabaBalance, ownedRelics[], relicsCatalog[], onChainStats, inscriptions[], goldenBlessing, goldenBlessingTx, solanaSeals[], kubTxHashes[] }` |
+| `POST record-proof` | `{ wallet, kind: 'kub-tx'\|'usdt-blessing'\|'solana-seal', txHash, cluster?, solanaAddress?, runId?, seed?, titleTh? }` | `{ ok, wallet, kind, txHash, explorerUrl, verification, goldenBlessing, solanaSeals, kubTxHashes, onChainStats }` |
 | `POST mint-relic` | `{ wallet, relicId, tabaSpent, runId }` | `{ ok, tokenId, relicId, tabaBalance, ownedRelics, txHash, explorerUrl, onChainStats, attestationSignature, attestation, chainStatus, simulated, kubCost: '0' }` |
 | `POST inscribe` | `{ wallet, path, bossId, sealMask, chantHash, durationMs, runId }` | `{ ok, inscriptionId, seed, titleTh, loreTh, txHash, explorerUrl, yantraParams (incl. svg), attestationSignature, tabaEarned, tabaBalance }` |
 | `POST boss-director` | `{ path, attackCount, shieldCount, comboCount, shadow, hpPct }` | `{ ok, strategy, tauntTh, voiceCue, intensity, provider: 'tencent'\|'fallback' }` |
@@ -239,8 +252,10 @@ Solidity `^0.8.24`, self-contained (no OpenZeppelin), compiled with `evmVersion:
 | `TENCENT_API_KEY` | Enables Tencent Cloud TokenHub (`https://tokenhub-intl.tencentcloudmaas.com/v1/chat/completions`) |
 | `TENCENT_MODEL`, `TENCENT_TIMEOUT_MS`, `TENCENT_TOKENHUB_URL` | Defaults: `hunyuan-turbos-latest`, `4500`, URL above |
 | `ELEVENLABS_API_KEY`, `ELEVENLABS_VOICE_ID`, `ELEVENLABS_MODEL_ID` | Enables the TTS proxy (default model `eleven_v3`) |
-| `SAIYAVET_CONTRACT_ADDRESS` | Overrides `networks.testnet.contractAddress` |
-| `RELAYER_PRIVATE_KEY` | Relayer that pays gas. With a contract address set, switches server to **testnet** mode. |
+| `SAIYAVET_NETWORK` | Target network (`mainnet` default \| `testnet` \| `local`) |
+| `SAIYAVET_CONTRACT_ADDRESS` | Overrides `networks[SAIYAVET_NETWORK].contractAddress` |
+| `RELAYER_PRIVATE_KEY` | Relayer paying gas. With contract + key set, switches to live `mainnet` / `testnet` mode. |
+| `SOLANA_CLUSTER`, `SOLANA_RPC_URL` | Solana cluster (`mainnet-beta` / `devnet`) & RPC endpoint |
 | `ATTESTOR_PRIVATE_KEY` | EIP-712 signer (`issuer` on contract). Defaults to relayer key, or dev key in `local-sim`. |
 | `SAIYAVET_RPC_URL`, `SAIYAVET_CHAIN_ID` | Point the server at another chain (e.g. local Anvil/Hardhat) |
 | `SAIYAVET_MODE=local-sim` | Forces simulation even when keys are present |
@@ -250,36 +265,37 @@ If a relay fails in testnet mode (RPC down, out of gas), the server keeps gamepl
 
 ---
 
-## Deploying on KUB Testnet (Dec 15 Morning, Once Organizer `tKUB` Arrives)
+## Deploying on KUB Mainnet (`Chain ID 96`) & Vercel HTTPS
 
-Deployment requires ~3.5M gas (~`0.105 tKUB` at 30 gwei observed on `https://rpc-testnet.bitkubchain.io`). Relayed mints and trial inscriptions cost far less and are always paid by the relayer, never the player.
+### 1. Deploy Game on Vercel (Instant Public HTTPS for Camera, Mic & Mobile)
+Import `https://github.com/bankzar/saiyavet` in Vercel — zero build step required (`vercel.json` serves `public/game/` and mounts `api/saiyavet/[...path].mjs`). Set optional environment variables (`SAIYAVET_CONTRACT_ADDRESS`, `RELAYER_PRIVATE_KEY`, `ATTESTOR_PRIVATE_KEY`, `TENCENT_API_KEY`, `ELEVENLABS_API_KEY`) in Vercel Project Settings.
+
+### 2. Deploy Smart Contract on KUB Mainnet (`evmVersion: "istanbul"`)
 
 ```powershell
 cd D:\naruto\saiyavet
 
-# 0. Read-only status check: RPC reachable, chainId 25925, balances. Safe to run any time.
-node contracts/deploy.mjs
+# 0. Check KUB Mainnet RPC, gasPrice & balances (read-only)
+node contracts/deploy.mjs --network mainnet
 
-# 1. Compile once (solc is NOT added to package.json)
+# 1. Compile with solc 0.8.28 (istanbul) into a scratch folder
 npm install --no-save solc@0.8.28
-node contracts/deploy.mjs --compile        # -> contracts/build/SaiyavetRelics.json
+node contracts/deploy.mjs --compile
 
-# 2. Keys: the deployer receives the organizer tKUB. It can also act as relayer and attestor,
-#    or use separate keys.
+# 2. Set deployer / attestor / relayer keys (legacy type-0 tx, ~30 gwei)
 $env:DEPLOYER_PRIVATE_KEY="0x..."
-$env:ATTESTOR_PRIVATE_KEY="0x..."   # optional, defaults to the deployer
-$env:RELAYER_PRIVATE_KEY="0x..."    # optional, defaults to the deployer
-node contracts/deploy.mjs           # confirm the deployer balance is >= 0.15 tKUB
+$env:ATTESTOR_PRIVATE_KEY="0x..."
+$env:RELAYER_PRIVATE_KEY="0x..."
+node contracts/deploy.mjs --network mainnet
 
-# 3. Deploy. Writes contractAddress into deploy-config.json, then runs a gas-free eth_call
-#    test mint to prove the attestation signature and relayer role line up.
-node contracts/deploy.mjs --deploy
+# 3. Deploy to KUB Mainnet (records contractAddress into deploy-config.json)
+node contracts/deploy.mjs --network mainnet --deploy --yes
 
-# 4. Run the game on-chain (use the SAME attestor/relayer keys)
-node server/index.mjs               # banner shows mode=testnet and the contract address
+# 4. Run locally or update SAIYAVET_CONTRACT_ADDRESS on Vercel
+node server/index.mjs
 ```
 
-Explorer: `https://testnet.kubscan.com/address/<contract>`. Every relayed mint and inscription returns `explorerUrl` pointing to `.../tx/<hash>`.
+Explorer: `https://www.kubscan.com/address/<contract>`. Testnet (`--network testnet`, chain `25925`) is also supported for rehearsal.
 
 > **Security:** Never commit private keys or `.env` files. Set them only as environment variables in the shell running the server.
 

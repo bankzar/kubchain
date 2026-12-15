@@ -3,7 +3,8 @@
 //   node server/index.mjs            → http://localhost:4199  (PORT env overrides)
 //
 // Serves public/game/ and the /api/saiyavet/* JSON API. `createApp()` returns a plain
-// (req, res) handler so tests can mount it on an ephemeral port.
+// (req, res) handler so tests can mount it on an ephemeral port, and Vercel can run it as a
+// Node serverless function (api/saiyavet/[...path].mjs), where `req.body` arrives pre-parsed.
 
 import { createServer as createHttpServer } from 'node:http';
 import { createReadStream } from 'node:fs';
@@ -71,7 +72,47 @@ function sendError(res, status, code, message, extra = {}) {
   sendJson(res, status, { ok: false, error: code, message, ...extra });
 }
 
-async function readJsonBody(req) {
+function assertJsonObject(parsed) {
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new ServiceError(400, 'INVALID_JSON', 'Request body must be a JSON object');
+  }
+  return parsed;
+}
+
+function parseJsonText(raw) {
+  const text = String(raw).trim();
+  if (!text) return {};
+  if (Buffer.byteLength(text) > MAX_BODY_BYTES) throw new ServiceError(413, 'BODY_TOO_LARGE', 'Request body exceeds 64 KB');
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new ServiceError(400, 'INVALID_JSON', 'Request body must be valid JSON');
+  }
+}
+
+/**
+ * Read a JSON object body. Vercel's Node runtime may already have parsed it into `req.body`
+ * (object, string or Buffer) and drained the stream, so that is used first.
+ */
+export async function readJsonBody(req) {
+  if ('body' in req) {
+    let body;
+    try {
+      body = req.body; // Vercel's lazy getter throws on malformed JSON
+    } catch {
+      throw new ServiceError(400, 'INVALID_JSON', 'Request body must be valid JSON');
+    }
+    if (body !== undefined && body !== null) {
+      if (Buffer.isBuffer(body) || body instanceof Uint8Array) return assertJsonObject(parseJsonText(Buffer.from(body).toString('utf8')));
+      if (typeof body === 'string') return assertJsonObject(parseJsonText(body));
+      if (typeof body === 'object') {
+        const proto = Object.getPrototypeOf(body);
+        if (proto === Object.prototype || proto === null) return body;
+      }
+      return assertJsonObject(body);
+    }
+    if (req.readableEnded || req.complete) return {};
+  }
   const chunks = [];
   let size = 0;
   for await (const chunk of req) {
@@ -79,18 +120,29 @@ async function readJsonBody(req) {
     if (size > MAX_BODY_BYTES) throw new ServiceError(413, 'BODY_TOO_LARGE', 'Request body exceeds 64 KB');
     chunks.push(chunk);
   }
-  const raw = Buffer.concat(chunks).toString('utf8').trim();
-  if (!raw) return {};
-  let parsed;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    throw new ServiceError(400, 'INVALID_JSON', 'Request body must be valid JSON');
+  return assertJsonObject(parseJsonText(Buffer.concat(chunks).toString('utf8')));
+}
+
+/**
+ * Build the request URL. Vercel keeps the original path in `req.url`; if a rewrite hands us the
+ * function path instead, rebuild it from the catch-all `req.query.path`.
+ */
+export function requestUrl(req) {
+  const host = typeof req.headers?.host === 'string' && /^[A-Za-z0-9.\-:\[\]]{1,255}$/.test(req.headers.host) ? req.headers.host : 'localhost';
+  const url = new URL(req.url ?? '/', `http://${host}`);
+  const query = req.query && typeof req.query === 'object' ? req.query : null;
+  const isFunctionPath = url.pathname === '/api/saiyavet' || /^\/api\/saiyavet\/(\[|%5B)/i.test(url.pathname);
+  if (query && isFunctionPath) {
+    const parts = [].concat(query.path ?? query['...path'] ?? []).map(String).filter(Boolean);
+    if (parts.length) url.pathname = `/api/saiyavet/${parts.map(encodeURIComponent).join('/')}`;
   }
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    throw new ServiceError(400, 'INVALID_JSON', 'Request body must be a JSON object');
+  if (query) {
+    for (const [k, v] of Object.entries(query)) {
+      if (k === 'path' || k === '...path' || url.searchParams.has(k)) continue;
+      if (typeof v === 'string') url.searchParams.set(k, v);
+    }
   }
-  return parsed;
+  return url;
 }
 
 /** Resolve a URL pathname inside `root`, or return null if it escapes it. */
@@ -146,6 +198,7 @@ export function createApp(options = {}) {
     'GET /api/saiyavet/relics': async (_req, url) => service.getRelics({ wallet: url.searchParams.get('wallet') }),
     'POST /api/saiyavet/mint-relic': async (req) => service.mintRelic(await readJsonBody(req)),
     'POST /api/saiyavet/inscribe': async (req) => service.inscribe(await readJsonBody(req)),
+    'POST /api/saiyavet/record-proof': async (req) => service.recordProof(await readJsonBody(req)),
     'POST /api/saiyavet/boss-director': async (req) => service.bossDirector(await readJsonBody(req)),
     'POST /api/saiyavet/tts': async (req) => service.tts(await readJsonBody(req)),
   };
@@ -153,7 +206,7 @@ export function createApp(options = {}) {
   async function handler(req, res) {
     let url;
     try {
-      url = new URL(req.url ?? '/', 'http://localhost');
+      url = requestUrl(req);
     } catch {
       return sendError(res, 400, 'BAD_URL', 'Malformed URL');
     }
